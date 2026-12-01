@@ -11,4 +11,4 @@ export const firebaseConfig = {
 };
 // 2) Correos del profesorado (pueden crear quizzes, lanzar partidas y ver todas las notas).
 //    Si añades a alguien aquí, añádelo también en firestore.rules.
-export const TEACHERS = ["PROFESOR@iesicilia.cat"];
+export const TEACHERS = ["yeraymartin@iesicilia.cat"];

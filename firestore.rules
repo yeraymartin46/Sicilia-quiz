@@ -12,7 +12,7 @@ service cloud.firestore {
     }
     // Profesorado: añade aquí los correos (en minúsculas), igual que en js/config.js
     function teacher() {
-      return student() && request.auth.token.email.lower() in ['profesor@iesicilia.cat'];
+      return student() && request.auth.token.email.lower() in ['yeraymartin@iesicilia.cat'];
     }
     function game(code) { return get(/databases/$(database)/documents/games/$(code)).data; }
 
