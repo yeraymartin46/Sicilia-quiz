@@ -1,0 +1,79 @@
+rules_version = '2';
+// Reglas de seguridad de Sicília Quiz.
+// Copia este texto en: Consola de Firebase > Firestore Database > Reglas > Publicar.
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Cualquier cuenta verificada del instituto
+    function student() {
+      return request.auth != null
+        && request.auth.token.email_verified == true
+        && request.auth.token.email.lower().matches('.*@iesicilia[.]cat$');
+    }
+    // Profesorado: añade aquí los correos (en minúsculas), igual que en js/config.js
+    function teacher() {
+      return student() && request.auth.token.email.lower() in ['profesor@iesicilia.cat'];
+    }
+    function game(code) { return get(/databases/$(database)/documents/games/$(code)).data; }
+
+    match /quizzes/{id} {
+      allow read, delete: if teacher() && resource.data.owner == request.auth.uid;
+      allow create, update: if teacher() && request.resource.data.owner == request.auth.uid;
+    }
+
+    match /settings/{id} {
+      allow read: if student();
+      allow write: if teacher();
+    }
+
+    match /games/{code} {
+      allow read: if student();
+      allow create: if teacher() && request.resource.data.owner == request.auth.uid;
+      allow update, delete: if teacher() && resource.data.owner == request.auth.uid;
+
+      // Respuestas correctas: solo el profesor
+      match /secret/{d} {
+        allow read, write: if teacher() && game(code).owner == request.auth.uid;
+      }
+      // Jugadores: solo se ve el nombre de jugador y la puntuación
+      match /players/{uid} {
+        allow read: if student();
+        allow create: if student() && request.auth.uid == uid
+          && game(code).phase == 'lobby'
+          && request.resource.data.keys().hasOnly(['nick', 'score', 'correct'])
+          && request.resource.data.score == 0 && request.resource.data.correct == 0
+          && request.resource.data.nick is string
+          && request.resource.data.nick.size() >= 3 && request.resource.data.nick.size() <= 16
+          && request.resource.data.nick.matches('^[A-Za-z0-9À-ÿ ._-]+$');
+        allow update, delete: if teacher() && game(code).owner == request.auth.uid;
+      }
+      // Quién es cada jugador (nombre real y correo): solo lo ve el profesor
+      match /roster/{uid} {
+        allow create: if student() && request.auth.uid == uid
+          && request.resource.data.email == request.auth.token.email.lower();
+        allow read, delete: if teacher() && game(code).owner == request.auth.uid;
+      }
+      // Una respuesta por pregunta y alumno, con la hora del servidor
+      match /answers/{aid} {
+        allow read: if (teacher() && game(code).owner == request.auth.uid)
+          || (student() && resource.data.uid == request.auth.uid);
+        allow create: if student()
+          && request.resource.data.uid == request.auth.uid
+          && aid == string(request.resource.data.qi) + '_' + request.auth.uid
+          && request.resource.data.at == request.time
+          && request.resource.data.choice is int
+          && exists(/databases/$(database)/documents/games/$(code)/players/$(request.auth.uid))
+          && game(code).phase == 'question'
+          && game(code).qi == request.resource.data.qi;
+      }
+    }
+
+    // Notas: cada alumno solo ve las suyas; el profesor, las de sus partidas
+    match /results/{id} {
+      allow read: if (teacher() && resource.data.owner == request.auth.uid)
+        || (student() && resource.data.email == request.auth.token.email.lower());
+      allow create: if teacher() && request.resource.data.owner == request.auth.uid;
+      allow update, delete: if teacher() && resource.data.owner == request.auth.uid;
+    }
+  }
+}
