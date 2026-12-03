@@ -815,11 +815,11 @@ document.addEventListener("click", e=>{
     case "qimgdel": S.draft.questions[+b.dataset.i].img=null; render(); break;
     case "correct": S.draft.questions[+b.dataset.i].correct=+b.dataset.j; render(); break;
     case "palette": ambTarget().palette=b.dataset.v; if(S.view==="entrada") save(); render(); break;
-    case "emojidel": { const c=ambTarget(); const l=emojiList(c.emojis); l.splice(+b.dataset.i,1); c.emojis=l.join(""); S.diyOpen=true; if(S.view==="entrada") save(); render(); break; }
-    case "emocat": S.emoCat=b.dataset.v; S.diyOpen=true; render(); break;
+    case "emojidel": { const c=ambTarget(); const l=emojiList(c.emojis); l.splice(+b.dataset.i,1); c.emojis=l.join(""); if(S.view==="entrada") save(); render(); break; }
+    case "emocat": S.emoCat=b.dataset.v; render(); break;
     case "emopick": { const c=ambTarget(); const l=emojiList(c.emojis); const x=b.dataset.v; const i=l.indexOf(x);
       if(i>=0) l.splice(i,1); else if(l.length>=4){ toast("Ya tienes 4 emojis. Quita uno tocándolo arriba o en el banco."); break; } else l.push(x);
-      c.emojis=l.join(""); S.diyOpen=true; if(S.view==="entrada") save(); render(); break; }
+      c.emojis=l.join(""); if(S.view==="entrada") save(); render(); break; }
     case "emojiclr": ambTarget().emojis=""; S.diyOpen=true; if(S.view==="entrada") save(); render(); break;
     case "pack": applyPack(ambTarget(), b.dataset.v); if(S.view==="entrada") save(); render(); break;
     case "listen": Music.muted=false; Music.play(S.draft.custom.music, null, S.draft.custom.musicStart); if(String(S.draft.custom.music).startsWith("song:") && !Music.buffers[S.draft.custom.music.slice(5)]) toast("Cargando la canción…"); break;

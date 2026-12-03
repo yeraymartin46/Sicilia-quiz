@@ -215,12 +215,7 @@ function ambEditorHTML(c, ctx){
   const costumeOpts = Object.entries(COSTUMES).map(([k,v])=>`<option value="${k}" ${c.costume===k?"selected":""}>${v.name}</option>`).join("") + (c.mascotImg?`<option value="own" ${c.costume==="own"?"selected":""}>Mi imagen</option>`:"");
   const sceneOpts = Object.entries(SCENE_NAMES).map(([k,v])=>`<option value="${k}" ${c.scene===k?"selected":""}>${v}</option>`).join("") + (c.bg?`<option value="photo" ${c.scene==="photo"?"selected":""}>Mi foto</option>`:"");
   return `<div class="field"><span class="label">Galería</span><div class="packs">${packs}</div></div>
-    <details class="diy" id="diy" ${S.diyOpen?"open":""}><summary>Hazlo tú: mascota, fondo y emojis</summary><div class="stack">
-      <div class="field"><span class="label">Disfraz de la mascota</span><select class="inp" data-amb="costume">${costumeOpts}</select>
-        <label class="btn small" style="align-self:flex-start">Subir mi propia mascota<input type="file" accept="image/*" hidden data-upload="mascot"></label></div>
-      <div class="field"><span class="label">Animación</span><select class="inp" data-amb="anim">${Object.entries(ANIMS).map(([k,v])=>`<option value="${k}" ${c.anim===k?"selected":""}>${v}</option>`).join("")}</select></div>
-      <div class="field"><span class="label">Mensaje de bienvenida</span><input data-amb="bubble" value="${esc(c.bubble)}" maxlength="60"></div>
-      <div class="field"><span class="label">Emojis que flotan (hasta 4)</span>
+      <div class="field emo-sec"><span class="label">😀 Emojis que flotan (elige hasta 4)</span>
         <div class="row emo-row">${emojiList(c.emojis).map((x,i)=>`<button class="emo-chip" data-action="emojidel" data-i="${i}" title="Quitar" aria-label="Quitar ${x}">${x}<small>✕</small></button>`).join("") || `<span class="hint">Sin emojis</span>`}</div>
         <div class="emo-bank">
           <div class="emo-cats">${Object.keys(EMOJI_MENU).map(g=>`<button class="emo-cat" data-action="emocat" data-v="${g}" aria-pressed="${(S.emoCat||"Deportes")===g}">${emojiList2(EMOJI_MENU[g])[0]} ${g}</button>`).join("")}</div>
@@ -228,6 +223,11 @@ function ambEditorHTML(c, ctx){
           <p class="hint">Toca un emoji para ponerlo o quitarlo. Máximo 4.</p>
         </div>
         ${emojiList(c.emojis).length?`<button class="btn small ghost" style="align-self:flex-start" data-action="emojiclr">Quitar todos</button>`:""}</div>
+    <details class="diy" id="diy" ${S.diyOpen?"open":""}><summary>Hazlo tú: mascota y fondo</summary><div class="stack">
+      <div class="field"><span class="label">Disfraz de la mascota</span><select class="inp" data-amb="costume">${costumeOpts}</select>
+        <label class="btn small" style="align-self:flex-start">Subir mi propia mascota<input type="file" accept="image/*" hidden data-upload="mascot"></label></div>
+      <div class="field"><span class="label">Animación</span><select class="inp" data-amb="anim">${Object.entries(ANIMS).map(([k,v])=>`<option value="${k}" ${c.anim===k?"selected":""}>${v}</option>`).join("")}</select></div>
+      <div class="field"><span class="label">Mensaje de bienvenida</span><input data-amb="bubble" value="${esc(c.bubble)}" maxlength="60"></div>
       <div class="field"><span class="label">Fondo</span><select class="inp" data-amb="scene">${sceneOpts}</select>
         <label class="btn small" style="align-self:flex-start">Subir foto de fondo<input type="file" accept="image/*" hidden data-upload="bg"></label></div>
       ${ctx==="quiz"?`<div class="field"><span class="label">Colores de las respuestas</span><div class="themes">${Object.entries(THEMES).map(([k,t])=>`<button class="theme-opt" data-action="palette" data-v="${k}" aria-pressed="${c.palette===k}"><span class="pv" style="background:${t.c[0]}">${t.c.slice(1).map(x=>`<i style="background:${x}"></i>`).join("")}</span>${t.name}</button>`).join("")}</div></div>`:""}
