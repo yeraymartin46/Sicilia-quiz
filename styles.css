@@ -250,3 +250,11 @@ details.diy .stack{gap:12px}
 .emo-chip small{font-size:.7rem;color:var(--muted)}
 .emo-chip:hover{border-color:#d33}
 select[data-emoji-add]{font-size:1.1rem}
+.emo-bank{border:1px solid var(--line);border-radius:12px;padding:8px;background:var(--surface)}
+.emo-cats{display:flex;flex-wrap:wrap;gap:4px;margin-bottom:8px}
+.emo-cat{font:inherit;font-size:.8rem;padding:4px 8px;border:1px solid var(--line);border-radius:999px;background:transparent;cursor:pointer;color:inherit}
+.emo-cat[aria-pressed=true]{background:#2563eb;color:#fff;border-color:#2563eb}
+.emo-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(44px,1fr));gap:4px;max-height:220px;overflow:auto}
+.emo-pick{font-size:1.7rem;line-height:1;padding:6px 0;border:2px solid transparent;border-radius:10px;background:transparent;cursor:pointer}
+.emo-pick:hover{background:var(--surface-2,#eef)}
+.emo-pick[aria-pressed=true]{border-color:#2563eb;background:rgba(37,99,235,.12)}

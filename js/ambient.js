@@ -222,8 +222,11 @@ function ambEditorHTML(c, ctx){
       <div class="field"><span class="label">Mensaje de bienvenida</span><input data-amb="bubble" value="${esc(c.bubble)}" maxlength="60"></div>
       <div class="field"><span class="label">Emojis que flotan (hasta 4)</span>
         <div class="row emo-row">${emojiList(c.emojis).map((x,i)=>`<button class="emo-chip" data-action="emojidel" data-i="${i}" title="Quitar" aria-label="Quitar ${x}">${x}<small>✕</small></button>`).join("") || `<span class="hint">Sin emojis</span>`}</div>
-        <select class="inp" data-emoji-add ${emojiList(c.emojis).length>=4?"disabled":""}><option value="">${emojiList(c.emojis).length>=4?"Máximo 4 (quita uno)":"➕ Añadir un emoji…"}</option>
-          ${Object.entries(EMOJI_MENU).map(([g,l])=>`<optgroup label="${g}">${emojiList2(l).map(x=>`<option value="${x}">${x}</option>`).join("")}</optgroup>`).join("")}</select>
+        <div class="emo-bank">
+          <div class="emo-cats">${Object.keys(EMOJI_MENU).map(g=>`<button class="emo-cat" data-action="emocat" data-v="${g}" aria-pressed="${(S.emoCat||"Deportes")===g}">${emojiList2(EMOJI_MENU[g])[0]} ${g}</button>`).join("")}</div>
+          <div class="emo-grid">${emojiList2(EMOJI_MENU[S.emoCat]||EMOJI_MENU.Deportes).map(x=>`<button class="emo-pick" data-action="emopick" data-v="${x}" aria-pressed="${emojiList(c.emojis).includes(x)}" title="${emojiList(c.emojis).includes(x)?"Quitar":"Añadir"}">${x}</button>`).join("")}</div>
+          <p class="hint">Toca un emoji para ponerlo o quitarlo. Máximo 4.</p>
+        </div>
         ${emojiList(c.emojis).length?`<button class="btn small ghost" style="align-self:flex-start" data-action="emojiclr">Quitar todos</button>`:""}</div>
       <div class="field"><span class="label">Fondo</span><select class="inp" data-amb="scene">${sceneOpts}</select>
         <label class="btn small" style="align-self:flex-start">Subir foto de fondo<input type="file" accept="image/*" hidden data-upload="bg"></label></div>
