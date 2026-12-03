@@ -281,8 +281,8 @@ function parseImport(txt){
   for(const raw of txt.split(/\r?\n/)){
     const line = raw.trim(); if(!line) continue;
     let m;
-    if((m = line.match(/^(t[ií]tulo|materia|tema|curso|tiempo)\s*:\s*(.+)$/i))){
-      const k = m[1].toLowerCase().replace("í","i"); const v = m[2].trim();
+    if((m = line.match(/^(t[ií]tulo|t[ií]tol|materia|mat[eè]ria|tema|curso|curs|tiempo|temps)\s*:\s*(.+)$/i))){
+      const k = ({titol:"titulo", curs:"curso", temps:"tiempo"})[m[1].toLowerCase().replace("í","i").replace("è","e")] || m[1].toLowerCase().replace("í","i").replace("è","e"); const v = m[2].trim();
       if(k==="titulo") quiz.title = v; else if(k==="tiempo"){ const n=parseInt(v); if(cur) cur.time = n||cur.time; else defTime = n||20; } else quiz[k] = v;
       continue;
     }
