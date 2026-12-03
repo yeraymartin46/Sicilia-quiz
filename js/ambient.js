@@ -171,6 +171,21 @@ const SCENES = {
 const sceneCache = {};
 function sceneHTML(c){ const inner = c.scene==="photo" && c.bg ? imgTag(c.bg, 'alt=""') : (sceneCache[c.scene] ||= (SCENES[c.scene]||SCENES.pizarra)()); return `<div class="scene">${inner}</div>`; }
 function emojiList(s){ s = s||""; let arr; try{ arr = [...new Intl.Segmenter("es",{granularity:"grapheme"}).segment(s)].map(x=>x.segment); }catch(e){ arr = Array.from(s); } return arr.filter(x=>x.trim()).slice(0,4); }
+function emojiList2(s){ try{ return [...new Intl.Segmenter("es",{granularity:"grapheme"}).segment(s)].map(x=>x.segment).filter(x=>x.trim()); }catch(e){ return Array.from(s).filter(x=>x.trim()); } }
+const EMOJI_MENU = {
+  "Deportes":"⚽🏀🏐🏈⚾🎾🏓🏸🥅🏒🏑🏏🥊🥋⛳🏹🛹⛸️🎿🏊🚴🤸🏃🏆🥇🏅🎯⏱️👟",
+  "Ciencia":"🧪🔬🔭⚛️🧬🧲💡🔋⚙️🌡️🧫🦠💊🩺🧠",
+  "Lengua y letras":"📚📖✏️🖊️📝📜🔤🔠💬🗣️🎭📰✒️",
+  "Mates":"➕➖✖️➗🔢📐📏🧮💯📊📈🎲",
+  "Historia y geografía":"🏛️🗺️🌍🌎🌏🧭🏰⚔️🛡️👑🗿⛩️🏺🗽",
+  "Naturaleza":"🌿🌳🌵🌸🌻🍀🍁🍂🌊🔥❄️⭐🌙☀️🌈⚡☁️🌋",
+  "Animales":"🐶🐱🦁🐯🐼🐨🐸🐵🦊🐻🐧🦜🐠🐙🐬🦕🦖🐝🦋🐞",
+  "Comida":"🍍🍎🍌🍓🍉🍕🍔🌮🍩🍪🍫🍿🥕🥦",
+  "Música y arte":"🎵🎶🎸🎹🥁🎺🎻🎤🎨🖌️🎬📷",
+  "Fiestas":"🎃👻🦇🎄🎅❄️🎁🎉🎊🎈🥳🐰💝",
+  "Espacio y viajes":"🚀🛸🪐🌠✈️🚂🚗⛵🗼",
+  "Caras y símbolos":"😀😎🤓🤩😂🤔😱❤️💛💚💙💜✨💥💫✅❓❗"
+};
 function particlesHTML(c, n=16){
   const em = emojiList(c.emojis); if(!em.length) return `<div class="fx"></div>`;
   let h = ""; for(let i=0;i<n;i++){ const d=7+Math.random()*9; h += `<span style="left:${(Math.random()*96).toFixed(1)}%;font-size:${(20+Math.random()*26).toFixed(0)}px;animation-duration:${d.toFixed(1)}s;animation-delay:-${(Math.random()*d).toFixed(1)}s;--rot:${Math.random()<.5?"-":""}${(90+Math.random()*270).toFixed(0)}deg">${em[i%em.length]}</span>`; }
@@ -205,7 +220,11 @@ function ambEditorHTML(c, ctx){
         <label class="btn small" style="align-self:flex-start">Subir mi propia mascota<input type="file" accept="image/*" hidden data-upload="mascot"></label></div>
       <div class="field"><span class="label">Animación</span><select class="inp" data-amb="anim">${Object.entries(ANIMS).map(([k,v])=>`<option value="${k}" ${c.anim===k?"selected":""}>${v}</option>`).join("")}</select></div>
       <div class="field"><span class="label">Mensaje de bienvenida</span><input data-amb="bubble" value="${esc(c.bubble)}" maxlength="60"></div>
-      <div class="field"><span class="label">Emojis que flotan (hasta 4)</span><input class="emoji-in" data-amb="emojis" value="${esc(c.emojis)}" placeholder="⚽🍍🏆"></div>
+      <div class="field"><span class="label">Emojis que flotan (hasta 4)</span>
+        <div class="row emo-row">${emojiList(c.emojis).map((x,i)=>`<button class="emo-chip" data-action="emojidel" data-i="${i}" title="Quitar" aria-label="Quitar ${x}">${x}<small>✕</small></button>`).join("") || `<span class="hint">Sin emojis</span>`}</div>
+        <select class="inp" data-emoji-add ${emojiList(c.emojis).length>=4?"disabled":""}><option value="">${emojiList(c.emojis).length>=4?"Máximo 4 (quita uno)":"➕ Añadir un emoji…"}</option>
+          ${Object.entries(EMOJI_MENU).map(([g,l])=>`<optgroup label="${g}">${emojiList2(l).map(x=>`<option value="${x}">${x}</option>`).join("")}</optgroup>`).join("")}</select>
+        ${emojiList(c.emojis).length?`<button class="btn small ghost" style="align-self:flex-start" data-action="emojiclr">Quitar todos</button>`:""}</div>
       <div class="field"><span class="label">Fondo</span><select class="inp" data-amb="scene">${sceneOpts}</select>
         <label class="btn small" style="align-self:flex-start">Subir foto de fondo<input type="file" accept="image/*" hidden data-upload="bg"></label></div>
       ${ctx==="quiz"?`<div class="field"><span class="label">Colores de las respuestas</span><div class="themes">${Object.entries(THEMES).map(([k,t])=>`<button class="theme-opt" data-action="palette" data-v="${k}" aria-pressed="${c.palette===k}"><span class="pv" style="background:${t.c[0]}">${t.c.slice(1).map(x=>`<i style="background:${x}"></i>`).join("")}</span>${t.name}</button>`).join("")}</div></div>`:""}

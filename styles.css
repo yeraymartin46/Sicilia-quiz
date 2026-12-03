@@ -245,3 +245,8 @@ details.diy .stack{gap:12px}
 .players .pchip{background:var(--s-panel);border:1px solid var(--s-line);color:var(--s-fg);padding:6px 12px;border-radius:999px;font-weight:600;animation:pop .35s ease-out;font:inherit;font-weight:600}
 .players .pchip:hover{text-decoration:line-through}
 @media (max-width:560px){.share{flex-direction:column}}
+.emo-row{gap:6px;flex-wrap:wrap;min-height:40px;align-items:center}
+.emo-chip{font-size:1.6rem;line-height:1;padding:6px 8px;border:2px solid var(--line);border-radius:12px;background:var(--surface);cursor:pointer;display:inline-flex;align-items:center;gap:4px}
+.emo-chip small{font-size:.7rem;color:var(--muted)}
+.emo-chip:hover{border-color:#d33}
+select[data-emoji-add]{font-size:1.1rem}

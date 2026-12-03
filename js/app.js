@@ -15,7 +15,7 @@ function gradeAvgHTML(v){ const g=Math.round(v); return `<span class="grade g${M
 let FB = null;              // Firebase helpers (from fb.js)
 let quizzes = [];           // teacher's quizzes
 let records = [];           // grouped results
-const S = { view:"", draft:null, user:null, isTeacher:false, role:"alu", notasTab:"grupo", filt:{materia:"",tema:"",grupo:""}, importText:null, joinErr:"", bandsN:10, loading:true, prefill:"", game:null };
+const S = { view:"", draft:null, user:null, isTeacher:false, role:"alu", notasTab:"grupo", filt:{materia:"",tema:"",grupo:""}, importText:null, joinErr:"", bandsN:10, loading:true, prefill:"", game:null, ask:{tema:"",materia:"",curso:"",n:"10",lang:"castellano",extra:""} };
 const PROF_TABS = [["quizzes","Mis quizzes"],["importar","Crear con IA / importar"],["notas","Notas"],["grupos","Grupos"],["entrada","Pantalla de entrada"],["ajustes","Escala de notas"]];
 const ALU_TABS = [["entrar","Entrar en partida"],["misnotas","Mis notas"]];
 const ts = v => v && v.toDate ? v.toDate().toISOString() : (typeof v === "string" ? v : new Date().toISOString());
@@ -273,7 +273,27 @@ Tiempo: 20
 * 8
 - 9
 - 10`;
-const AI_PROMPT = `Prepárame un quiz de 10 preguntas sobre [TEMA] para alumnos de [CURSO], materia [MATERIA], en el formato de Sicília Quiz para importar.`;
+function readAsk(){ ["tema","materia","curso","n","lang","extra"].forEach(k=>{ const el=$("#ask-"+k); if(el) S.ask[k]=el.value.trim(); }); return S.ask; }
+function askPrompt(a){
+  const lang = a.lang||"castellano";
+  return `Prepárame un cuestionario tipo Kahoot de ${a.n||10} preguntas en ${lang} sobre: ${a.tema||"[TEMA]"}.` +
+    (a.materia?` Materia: ${a.materia}.`:"") + (a.curso?` Alumnos de ${a.curso}.`:"") +
+    (a.extra?`\nTen en cuenta esto (si hay enlaces, básate en su teoría):\n${a.extra}`:"") +
+    `\n\nDevuélvemelo SOLO en este formato de texto, dentro de un bloque de código, sin nada más dentro del bloque:
+Título: ...
+Materia: ...
+Tema: ...
+Curso: ...
+Tiempo: 25
+
+1. Pregunta
+* respuesta correcta
+- respuesta incorrecta
+- respuesta incorrecta
+- respuesta incorrecta
+
+Reglas: entre 2 y 4 respuestas por pregunta, solo una correcta marcada con *, las incorrectas con -. Cambia de sitio la correcta. Respuestas cortas (máximo 75 caracteres). Si una pregunta necesita más tiempo, pon debajo de la pregunta una línea «Tiempo: 30». Mantén las palabras Título, Materia, Tema, Curso y Tiempo tal cual aunque el quiz esté en otro idioma.`;
+}
 function parseImport(txt){
   txt = (txt||"").trim(); if(!txt) return {error:"Pega aquí el texto del quiz."};
   if(txt.startsWith("{")){ try{ const j = JSON.parse(txt); return {quiz:{title:j.title||j.titulo||"", materia:j.materia||"", tema:j.tema||"", curso:j.curso||"", questions:(j.questions||j.preguntas||[]).map(q=>({text:q.text||q.pregunta, answers:q.answers||q.respuestas, correct:q.correct??q.correcta??0, time:q.time||20}))}}; }catch(e){ return {error:"El JSON no es válido: "+e.message}; } }
@@ -312,12 +332,21 @@ function viewImport(){
         <div id="imp-prev"></div>
       </div>
       <aside class="stack">
-        <div class="panel stack">
-          <h3>Pídemelo a mí</h3>
-          <p>Escríbeme en el chat del proyecto algo como:</p>
-          <p class="pre" style="background:var(--surface-2);padding:10px;border-radius:8px">${esc(AI_PROMPT)}</p>
-          <p class="muted">Te devuelvo el quiz ya escrito en este formato. Lo copias, lo pegas aquí a la izquierda y pulsas “Crear quiz”. Después puedes retocarlo en el editor.</p>
-          <button class="btn small" data-action="copyprompt" style="align-self:flex-start">Copiar petición</button>
+        <div class="panel stack ask">
+          <h3>Pedir un cuestionario a Claude</h3>
+          <p class="muted">Rellena lo que quieras y pulsa el botón. Se abre Claude con la petición ya escrita. Cuando te conteste, copia el quiz, pégalo aquí a la izquierda y pulsa “Crear quiz”.</p>
+          <label class="field"><span class="label">Tema</span><input id="ask-tema" class="inp" placeholder="Ej.: El complemento directo" value="${esc(S.ask.tema)}"></label>
+          <div class="row" style="gap:8px">
+            <label class="field" style="flex:1;min-width:120px"><span class="label">Materia</span><input id="ask-materia" class="inp" placeholder="Ej.: Lengua" value="${esc(S.ask.materia)}"></label>
+            <label class="field" style="flex:1;min-width:100px"><span class="label">Curso</span><input id="ask-curso" class="inp" placeholder="Ej.: 2º ESO" value="${esc(S.ask.curso)}"></label>
+          </div>
+          <div class="row" style="gap:8px">
+            <label class="field" style="flex:1"><span class="label">Preguntas</span><select id="ask-n" class="inp">${[5,10,15,20,25].map(n=>`<option ${+S.ask.n===n?"selected":""}>${n}</option>`).join("")}</select></label>
+            <label class="field" style="flex:1"><span class="label">Idioma</span><select id="ask-lang" class="inp">${["castellano","catalán","inglés"].map(l=>`<option ${S.ask.lang===l?"selected":""}>${l}</option>`).join("")}</select></label>
+          </div>
+          <label class="field"><span class="label">Enlaces con la teoría o indicaciones (opcional)</span><textarea id="ask-extra" class="inp" rows="4" placeholder="Pega aquí enlaces o escribe qué quieres que entre">${esc(S.ask.extra)}</textarea></label>
+          <button class="btn primary" data-action="askclaude" style="justify-content:center">Pedir a Claude</button>
+          <button class="btn small ghost" data-action="copyprompt" style="align-self:flex-start">Copiar la petición</button>
         </div>
         <div class="panel stack">
           <h3>Formato</h3>
@@ -786,11 +815,15 @@ document.addEventListener("click", e=>{
     case "qimgdel": S.draft.questions[+b.dataset.i].img=null; render(); break;
     case "correct": S.draft.questions[+b.dataset.i].correct=+b.dataset.j; render(); break;
     case "palette": ambTarget().palette=b.dataset.v; if(S.view==="entrada") save(); render(); break;
+    case "emojidel": { const c=ambTarget(); const l=emojiList(c.emojis); l.splice(+b.dataset.i,1); c.emojis=l.join(""); S.diyOpen=true; if(S.view==="entrada") save(); render(); break; }
+    case "emojiclr": ambTarget().emojis=""; S.diyOpen=true; if(S.view==="entrada") save(); render(); break;
     case "pack": applyPack(ambTarget(), b.dataset.v); if(S.view==="entrada") save(); render(); break;
     case "listen": Music.muted=false; Music.play(S.draft.custom.music, null, S.draft.custom.musicStart); if(String(S.draft.custom.music).startsWith("song:") && !Music.buffers[S.draft.custom.music.slice(5)]) toast("Cargando la canción…"); break;
     case "delsong": if(b.dataset.confirm){ const sid=b.dataset.v; Music.stop(); run(deleteSong(sid).then(()=>{ if(S.draft && S.draft.custom.music==="song:"+sid) S.draft.custom.music="arcade"; render(); }), "Canción borrada"); } else { b.dataset.confirm="1"; b.textContent="Pulsa otra vez para borrarla"; } break;
     case "stopmusic": Music.stop(); break;
-    case "copyprompt": copyText(AI_PROMPT, "Petición copiada"); break;
+    case "copyprompt": copyText(askPrompt(readAsk()), "Petición copiada. Pégala en Claude."); break;
+    case "askclaude": { const a=readAsk(); if(!a.tema){ toast("Escribe primero el tema del cuestionario."); $("#ask-tema")?.focus(); break; }
+      window.open("https://claude.ai/new?q="+encodeURIComponent(askPrompt(a)), "_blank", "noopener"); break; }
     case "impexample": S.importText = IMPORT_EXAMPLE; render(); break;
     case "doimport": { const r=parseImport(S.importText); if(r.error) break; const q=r.quiz;
       S.draft = {id:genId(), title:q.title||"Quiz importado", materia:q.materia||"Sin materia", tema:q.tema||"General", curso:q.curso||"1º ESO", custom:packCustom("pizarra"), questions:q.questions.map(x=>({...x, img:null})), _isNew:true};
@@ -866,6 +899,7 @@ document.addEventListener("change", e=>{
   if(t.dataset.recgrupo!==undefined){ const r = records.find(x=>x.id===t.dataset.recgrupo); if(r){ const g=t.value;
     run(FB.batch(r.ids.map(id=>({type:"update", path:"results/"+id, data:{grupo:g}}))).then(()=>{ r.grupo=g; render(); }), "Partida movida a "+g); } }
   if(t.dataset.amb && t.tagName==="SELECT"){ ambTarget()[t.dataset.amb]=t.value; if(t.dataset.amb==="music") Music.stop(); if(S.view==="entrada") save(); render(); }
+  if(t.dataset.emojiAdd!==undefined && t.value){ const c=ambTarget(); const l=emojiList(c.emojis); if(l.length<4){ l.push(t.value); c.emojis=l.join(""); } S.diyOpen=true; if(S.view==="entrada") save(); render(); }
   if(t.dataset.entrysrc!==undefined){ settings.entrySrc=t.value; save(); render(); }
   if(t.dataset.upload==="song" && t.files && t.files[0]){
     const f = t.files[0]; t.value = "";
