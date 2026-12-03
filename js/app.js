@@ -22,7 +22,7 @@ const ts = v => v && v.toDate ? v.toDate().toISOString() : (typeof v === "string
 
 async function loadSettings(){
   const g = await FB.get("settings/grading"); if(g && Array.isArray(g.bands)) settings.bands = g.bands;
-  const e = await FB.get("settings/entry"); if(e && e.custom){ settings.entry = normCustom(e.custom); settings.entrySrc = e.src || "own"; }
+  const e = await FB.get("settings/entry"); if(e && (e.custom || e.own)){ settings.entry = normCustom(e.custom || e.own); settings.entrySrc = e.src || "own"; }
   const gr = await FB.get("settings/groups"); if(gr && Array.isArray(gr.list)){ settings.groups = gr.list; settings.lastGroup = gr.last || ""; }
 }
 async function saveSettings(){
@@ -31,7 +31,7 @@ async function saveSettings(){
   await FB.set("settings/groups", {list:settings.groups, last:settings.lastGroup||""});
   const q = settings.entrySrc!=="own" ? quizzes.find(x=>x.id===settings.entrySrc) : null;
   // students can't read quizzes, so we store the resolved look of the entry screen here
-  await FB.set("settings/entry", {src:settings.entrySrc, own:settings.entry, custom: q ? q.custom : settings.entry});
+  await FB.set("settings/entry", {src:settings.entrySrc, own:settings.entry, custom: q ? q.custom : null}); // no duplicate copy: keeps the document small enough for GIFs
 }
 async function loadTeacherData(){
   quizzes = (await FB.list("quizzes", ["owner","==",S.user.uid])).map(q=>({...q, custom:normCustom(q.custom)}));
@@ -204,8 +204,13 @@ function viewEditor(){
     </div></div>`;
 }
 function setPath(obj, path, val){ const p = path.split("."); let o = obj; for(let i=0;i<p.length-1;i++) o = o[p[i]]; o[p[p.length-1]] = val; }
+const GIF_MAX = 450*1024;
 function readImage(file, maxW, cb){
   const fr = new FileReader();
+  if(file.type==="image/gif"){ // keep animated GIFs as they are (a canvas would freeze them on the first frame)
+    if(file.size > GIF_MAX){ toast(`Este GIF ocupa ${Math.round(file.size/1024)} KB y el máximo son 450 KB. Prueba con uno más pequeño.`); return; }
+    fr.onload = () => cb(fr.result); fr.readAsDataURL(file); return;
+  }
   fr.onload = () => { const img = new Image(); img.onload = () => {
       const sc = Math.min(1, maxW/img.width); const c = document.createElement("canvas"); c.width = Math.round(img.width*sc); c.height = Math.round(img.height*sc);
       c.getContext("2d").drawImage(img,0,0,c.width,c.height); cb(c.toDataURL(maxW===500?"image/png":"image/jpeg", .82)); };
