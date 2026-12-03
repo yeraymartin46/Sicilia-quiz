@@ -1,7 +1,7 @@
 // Conexión con Firebase (inicio de sesión con Google y base de datos Firestore).
 import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
 import { getAuth, GoogleAuthProvider, signInWithPopup, signInWithRedirect, onAuthStateChanged, signOut } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
-import { getFirestore, doc, getDoc, setDoc, updateDoc, deleteDoc, collection, query, where, getDocs, onSnapshot, serverTimestamp, writeBatch } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
+import { getFirestore, doc, getDoc, setDoc, updateDoc, deleteDoc, collection, query, where, getDocs, onSnapshot, serverTimestamp, writeBatch, Bytes } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 import { firebaseConfig, TEACHERS } from "./config.js";
 
 if(firebaseConfig.apiKey === "PEGAR_AQUI"){
@@ -44,6 +44,8 @@ window.startApp({
     try{ await signInWithPopup(auth, provider); }
     catch(e){ if(e.code === "auth/popup-blocked" || e.code === "auth/operation-not-supported-in-this-environment") await signInWithRedirect(auth, provider); else if(e.code !== "auth/popup-closed-by-user" && e.code !== "auth/cancelled-popup-request") throw e; }
   },
+  setBytes(p, u8){ return setDoc(ref(p), { data: Bytes.fromUint8Array(u8) }); },
+  async getBytes(p){ const s = await getDoc(ref(p)); return s.exists() ? s.data().data.toUint8Array() : new Uint8Array(0); },
   signOut(){ return signOut(auth); },
   onUser(cb){ onAuthStateChanged(auth, cb); }
 });

@@ -21,6 +21,16 @@ service cloud.firestore {
       allow create, update: if teacher() && request.resource.data.owner == request.auth.uid;
     }
 
+    // Canciones subidas por el profesor (troceadas): solo las ve y las usa quien las sube
+    match /songs/{id} {
+      allow read, delete: if teacher() && resource.data.owner == request.auth.uid;
+      allow create, update: if teacher() && request.resource.data.owner == request.auth.uid;
+      match /chunks/{n} {
+        allow read, write: if teacher()
+          && get(/databases/$(database)/documents/songs/$(id)).data.owner == request.auth.uid;
+      }
+    }
+
     match /settings/{id} {
       allow read: if student();
       allow write: if teacher();

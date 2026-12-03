@@ -27,11 +27,17 @@ const PRESETS = {
   relax:{name:"Tranquila", bpm:84, wave:"sine", vol:.06, lead:[67,71,74,71,64,67,71,67,65,69,72,69,62,67,71,74], bass:[43,40,41,38], bwave:"sine"},
   fiesta:{name:"Fiesta", bpm:128, wave:"triangle", vol:.07, lead:[76,79,83,79,77,81,84,81,74,77,81,77,76,79,83,88], bass:[52,57,50,55], bwave:"square"}
 };
+let SONGS = []; // teacher's uploaded songs: {id, name, size, chunks}
 const Music = {
-  ctx:null, timer:null, audio:null, muted:false,
+  ctx:null, timer:null, audio:null, muted:false, src:null, token:0, buffers:{}, loader:null,
   ensure(){ if(!this.ctx){ const AC = window.AudioContext||window.webkitAudioContext; if(!AC) return null; this.ctx = new AC(); } this.ctx.resume && this.ctx.resume(); return this.ctx; },
-  play(preset, customUrl){
-    this.stop(); if(this.muted) return;
+  play(preset, customUrl, offset){
+    this.stop(); if(this.muted) return; const tok = ++this.token;
+    if(typeof preset==="string" && preset.startsWith("song:")){
+      const ctx = this.ensure(); if(!ctx || !this.loader) return;
+      this.getBuffer(preset.slice(5)).then(buf=>{ if(buf && tok===this.token && !this.muted) this.playBuffer(buf, +offset||0); }).catch(e=>console.warn("No se pudo cargar la canción", e));
+      return;
+    }
     if(customUrl){ this.audio = new Audio(customUrl); this.audio.loop = true; this.audio.volume = .5; this.audio.play().catch(()=>{}); return; }
     const P = PRESETS[preset]; if(!P || !P.lead) return;
     const ctx = this.ensure(); if(!ctx) return;
@@ -57,7 +63,18 @@ const Music = {
     else if(kind==="join"){ this.note(88,t,.08,"sine",.08); }
     else if(kind==="end"){ [72,76,79,84].forEach((n,i)=>this.note(n,t+i*.12,.3,"triangle",.1)); }
   },
-  stop(){ clearInterval(this.timer); this.timer=null; if(this.audio){ this.audio.pause(); this.audio=null; } }
+  async getBuffer(id){
+    if(this.buffers[id]) return this.buffers[id];
+    const ab = await this.loader(id); if(!ab) return null;
+    const buf = await new Promise((res, rej)=>this.ctx.decodeAudioData(ab, res, rej));
+    return this.buffers[id] = buf;
+  },
+  playBuffer(buf, off){
+    const ctx=this.ctx, s=ctx.createBufferSource(), g=ctx.createGain(); g.gain.value=.55;
+    off = Math.min(Math.max(0, off), Math.max(0, buf.duration-1));
+    s.buffer=buf; s.loop=true; s.loopStart=off; s.loopEnd=buf.duration; s.connect(g).connect(ctx.destination); s.start(0, off); this.src=s;
+  },
+  stop(){ this.token++; if(this.src){ try{ this.src.stop(); }catch(e){} this.src=null; } clearInterval(this.timer); this.timer=null; if(this.audio){ this.audio.pause(); this.audio=null; } }
 };
 let customAudio = {}; // quizId -> blob URL (kept in memory only)
 THEMES.cesped = {name:"Césped", c:["#123f25","#ffd23f","#4fc3f7","#ff7a5c","#f2f2f2"]};
@@ -187,9 +204,14 @@ function ambEditorHTML(c, ctx){
       ${ctx==="quiz"?`<div class="field"><span class="label">Colores de las respuestas</span><div class="themes">${Object.entries(THEMES).map(([k,t])=>`<button class="theme-opt" data-action="palette" data-v="${k}" aria-pressed="${c.palette===k}"><span class="pv" style="background:${t.c[0]}">${t.c.slice(1).map(x=>`<i style="background:${x}"></i>`).join("")}</span>${t.name}</button>`).join("")}</div></div>`:""}
     </div></details>
     ${ctx==="quiz"?`<div class="field"><span class="label">Música</span>
-      <select class="inp" data-amb="music">${Object.entries(PRESETS).map(([k,p])=>`<option value="${k}" ${c.music===k?"selected":""}>${p.name}</option>`).join("")}</select>
+      <select class="inp" data-amb="music">${Object.entries(PRESETS).map(([k,p])=>`<option value="${k}" ${c.music===k?"selected":""}>${p.name}</option>`).join("")}
+        ${SONGS.length?`<optgroup label="Mis canciones">${SONGS.map(s=>`<option value="song:${s.id}" ${c.music==="song:"+s.id?"selected":""}>${esc(s.name)}</option>`).join("")}</optgroup>`:""}
+        ${String(c.music).startsWith("song:") && !SONGS.some(s=>"song:"+s.id===c.music)?`<option value="${esc(c.music)}" selected>Canción borrada (no sonará)</option>`:""}</select>
       <div class="row" style="gap:8px"><button class="btn small" data-action="listen">▶ Escuchar</button><button class="btn small ghost" data-action="stopmusic">Parar</button>
-</div></div>`:""}`;
+        <label class="btn small">Subir canción<input type="file" accept="audio/*,.mp3,.m4a" hidden data-upload="song"></label></div>
+      ${String(c.music).startsWith("song:") && SONGS.some(s=>"song:"+s.id===c.music)?`<div class="row" style="gap:8px"><label class="hint" for="mstart">Empezar en el segundo</label><input id="mstart" class="inp" type="number" min="0" step="1" style="width:90px" data-amb="musicStart" value="${+c.musicStart||0}">
+        <button class="btn small ghost danger" data-action="delsong" data-v="${esc(c.music.slice(5))}">Borrar canción</button></div>`:""}
+      <p class="hint">Sube un mp3 o m4a de hasta 10 MB. Tus canciones suenan en la pantalla de clase; en los móviles de los alumnos no suena nada para no hacer ruido.</p></div>`:""}`;
 }
 function ambPreviewInner(c){
   const t = THEMES[c.palette] || THEMES.pizarra;

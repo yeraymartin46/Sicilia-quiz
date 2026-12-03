@@ -31,4 +31,4 @@ App de quiz en clase para el INS Sicília: partidas con código o enlace para Go
 ## Límites conocidos
 
 - Las imágenes se guardan dentro del quiz: un quiz no puede pasar de ~1 MB (unas 15 imágenes medianas).
-- La música es la de la biblioteca integrada; en esta versión no se pueden subir canciones.
+- Canciones propias: mp3 o m4a de hasta 10 MB, guardadas en Firestore en trozos (Firebase Storage necesita plan de pago). Suenan solo en la pantalla del profesor.

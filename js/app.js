@@ -35,7 +35,36 @@ async function loadTeacherData(){
   quizzes.sort((a,b)=>(a.title||"").localeCompare(b.title||""));
   const e = await FB.get("settings/entry"); if(e && e.own) settings.entry = normCustom(e.own);
   await loadRecords(["owner","==",S.user.uid]);
+  try{ await loadSongs(); }catch(e){ console.warn("Canciones no disponibles (¿reglas sin actualizar?)", e); }
 }
+/* ---------- songs: stored in Firestore in pieces of ~900 KB (Firebase Storage needs a paid plan) ---------- */
+const SONG_MAX = 10*1024*1024, CHUNK = 900000;
+async function loadSongs(){ SONGS = (await FB.list("songs", ["owner","==",S.user.uid])).map(s=>({id:s.id, name:s.name, size:s.size, chunks:s.chunks})).sort((a,b)=>a.name.localeCompare(b.name)); }
+async function uploadSong(file){
+  if(file.size > SONG_MAX) throw new Error(`la canción ocupa ${(file.size/1048576).toFixed(1).replace(".",",")} MB y el máximo son 10 MB. Prueba con una versión mp3 o más corta.`);
+  const bytes = new Uint8Array(await file.arrayBuffer());
+  const ctx = Music.ensure(); let decoded = null;
+  try{ decoded = await new Promise((res, rej)=>ctx.decodeAudioData(bytes.slice().buffer, res, rej)); }
+  catch(e){ throw new Error("este archivo no se puede reproducir. Usa un mp3 o m4a."); }
+  const id = "s-"+uid(), n = Math.ceil(bytes.length/CHUNK), name = file.name.replace(/\.[^.]+$/, "").slice(0,60) || "Canción";
+  await FB.set("songs/"+id, {owner:S.user.uid, name, size:bytes.length, chunks:n, seconds:Math.round(decoded.duration), createdAt:FB.now()});
+  for(let i=0;i<n;i++){ toast(`Subiendo canción… ${i+1} de ${n}`); await FB.setBytes(`songs/${id}/chunks/${i}`, bytes.subarray(i*CHUNK, (i+1)*CHUNK)); }
+  Music.buffers[id] = decoded;
+  return {id, name, size:bytes.length, chunks:n};
+}
+async function deleteSong(id){
+  const s = SONGS.find(x=>x.id===id); const n = s ? s.chunks : 12;
+  await FB.batch([...Array(n).keys()].map(i=>({type:"delete", path:`songs/${id}/chunks/${i}`})));
+  await FB.del("songs/"+id); SONGS = SONGS.filter(x=>x.id!==id); delete Music.buffers[id];
+}
+Music.loader = async id => {
+  if(!S.isTeacher) return null;
+  const meta = SONGS.find(s=>s.id===id); if(!meta) return null;
+  const parts = await Promise.all([...Array(meta.chunks).keys()].map(i=>FB.getBytes(`songs/${id}/chunks/${i}`)));
+  const out = new Uint8Array(parts.reduce((a,p)=>a+p.length,0)); let o=0; parts.forEach(p=>{ out.set(p,o); o+=p.length; });
+  return out.buffer;
+};
+
 async function loadRecords(cond){
   const rows = await FB.list("results", cond);
   const by = {};
@@ -450,7 +479,7 @@ function openStage(custom){
   const st = $("#stage");
   st.className = "t-" + (custom.palette||"pizarra"); st.hidden = false; document.body.style.overflow = "hidden";
   st.innerHTML = `<div id="sbg">${sceneHTML(custom)}<div class="veil" id="veil" style="opacity:.2"></div>${particlesHTML(custom,16)}</div><div id="sct"></div>`;
-  Music.play(custom.music);
+  if(!(G && G.mode==="player")) Music.play(custom.music, null, custom.musicStart);
 }
 function veil(o){ const v=$("#veil"); if(v) v.style.opacity=o; }
 function stopGame(){ if(!G) return; clearInterval(G.timer); (G.unsubs||[]).forEach(f=>{ try{ f(); }catch(e){} }); }
@@ -669,6 +698,7 @@ const run = (p, ok) => Promise.resolve(p).then(()=>{ if(ok) toast(ok); }).catch(
 let saveTimer = null;
 function saveSoon(){ clearTimeout(saveTimer); saveTimer = setTimeout(save, 800); }
 document.addEventListener("click", e=>{
+  if(!Music.ctx || Music.ctx.state!=="running") Music.ensure(); // iPad/iPhone: sound must be unlocked by a tap
   const b = e.target.closest("[data-action]"); if(!b) return;
   const a = b.dataset.action, id = b.dataset.id;
   const findQ = () => quizzes.find(q=>q.id===id);
@@ -699,7 +729,8 @@ document.addEventListener("click", e=>{
     case "correct": S.draft.questions[+b.dataset.i].correct=+b.dataset.j; render(); break;
     case "palette": ambTarget().palette=b.dataset.v; if(S.view==="entrada") save(); render(); break;
     case "pack": applyPack(ambTarget(), b.dataset.v); if(S.view==="entrada") save(); render(); break;
-    case "listen": Music.muted=false; Music.play(S.draft.custom.music); break;
+    case "listen": Music.muted=false; Music.play(S.draft.custom.music, null, S.draft.custom.musicStart); if(String(S.draft.custom.music).startsWith("song:") && !Music.buffers[S.draft.custom.music.slice(5)]) toast("Cargando la canción…"); break;
+    case "delsong": if(b.dataset.confirm){ const sid=b.dataset.v; Music.stop(); run(deleteSong(sid).then(()=>{ if(S.draft && S.draft.custom.music==="song:"+sid) S.draft.custom.music="arcade"; render(); }), "Canción borrada"); } else { b.dataset.confirm="1"; b.textContent="Pulsa otra vez para borrarla"; } break;
     case "stopmusic": Music.stop(); break;
     case "copyprompt": copyText(AI_PROMPT, "Petición copiada"); break;
     case "impexample": S.importText = IMPORT_EXAMPLE; render(); break;
@@ -739,7 +770,7 @@ document.addEventListener("click", e=>{
     case "copylink": copyText(gameLink(G.code), "Enlace copiado. Pégalo en Google Classroom"); break;
     case "kick": { const u=b.dataset.uid; run(FB.batch([{type:"delete", path:`games/${G.code}/players/${u}`},{type:"delete", path:`games/${G.code}/roster/${u}`}]), "Jugador expulsado"); break; }
     case "closestage": closeStage(); break;
-    case "mute": Music.muted=!Music.muted; if(Music.muted) Music.stop(); else Music.play(G.custom.music); b.textContent = Music.muted?"🔇 Sin sonido":"🔊 Sonido"; break;
+    case "mute": Music.muted=!Music.muted; if(Music.muted) Music.stop(); else if(G.mode!=="player") Music.play(G.custom.music, null, G.custom.musicStart); b.textContent = Music.muted?"🔇 Sin sonido":"🔊 Sonido"; break;
     case "hoststart": run(hostNext()); break;
     case "hostskip": run(hostReveal()); break;
     case "hostnext": run(hostNext()); break;
@@ -753,7 +784,7 @@ document.addEventListener("click", e=>{
 document.addEventListener("input", e=>{
   const t = e.target;
   if(t.dataset.bind && S.draft){ setPath(S.draft, t.dataset.bind, t.dataset.num ? +t.value : t.value); }
-  if(t.dataset.amb && t.tagName==="INPUT"){ ambTarget()[t.dataset.amb]=t.value; if(S.view==="entrada") saveSoon(); updateAmbPreview(); }
+  if(t.dataset.amb && t.tagName==="INPUT"){ ambTarget()[t.dataset.amb]= t.type==="number" ? Math.max(0, +t.value||0) : t.value; if(S.view==="entrada") saveSoon(); updateAmbPreview(); }
   if(t.id==="imp"){ S.importText = t.value; updateImportPreview(); }
   if(t.dataset.band){ const v=Math.max(1,Math.min(100,+t.value||1)); settings.bands[+t.dataset.band]=v; settings.bands.sort((a,b)=>a-b); saveSoon(); }
   if(t.dataset.bandsn!==undefined){ S.bandsN=Math.max(1,Math.min(60,+t.value||1)); }
@@ -767,6 +798,11 @@ document.addEventListener("change", e=>{
   if(t.dataset.grupo!==undefined && G){ G.grupo=t.value; FB.update("games/"+G.code, {grupo:t.value}).catch(()=>{}); }
   if(t.dataset.amb && t.tagName==="SELECT"){ ambTarget()[t.dataset.amb]=t.value; if(t.dataset.amb==="music") Music.stop(); if(S.view==="entrada") save(); render(); }
   if(t.dataset.entrysrc!==undefined){ settings.entrySrc=t.value; save(); render(); }
+  if(t.dataset.upload==="song" && t.files && t.files[0]){
+    const f = t.files[0]; t.value = "";
+    run(uploadSong(f).then(s=>{ SONGS.push(s); if(S.draft){ S.draft.custom.music="song:"+s.id; S.draft.custom.musicStart=0; } render(); toast("Canción subida: "+s.name); }));
+    return;
+  }
   if(t.dataset.upload && t.files && t.files[0]){
     const f = t.files[0], kind = t.dataset.upload;
     readImage(f, kind==="bg"?1200:kind==="mascot"?500:700, url=>{ const c=ambTarget();
