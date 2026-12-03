@@ -31,6 +31,18 @@ service cloud.firestore {
       }
     }
 
+    // GIF animados (mascota, fondos, preguntas), troceados: los ve cualquiera del instituto
+    match /media/{id} {
+      allow read: if student();
+      allow create, update: if teacher() && request.resource.data.owner == request.auth.uid;
+      allow delete: if teacher() && resource.data.owner == request.auth.uid;
+      match /chunks/{n} {
+        allow read: if student();
+        allow write: if teacher()
+          && get(/databases/$(database)/documents/media/$(id)).data.owner == request.auth.uid;
+      }
+    }
+
     match /settings/{id} {
       allow read: if student();
       allow write: if teacher();

@@ -60,6 +60,28 @@ async function deleteSong(id){
   await FB.batch([...Array(n).keys()].map(i=>({type:"delete", path:`songs/${id}/chunks/${i}`})));
   await FB.del("songs/"+id); SONGS = SONGS.filter(x=>x.id!==id); delete Music.buffers[id];
 }
+const MEDIA_MAX = 5*1024*1024, mediaLoading = {};
+async function uploadMedia(file){
+  if(file.size > MEDIA_MAX) throw new Error(`el GIF ocupa ${(file.size/1048576).toFixed(1).replace(".",",")} MB y el máximo son 5 MB. Prueba con uno más pequeño.`);
+  const bytes = new Uint8Array(await file.arrayBuffer());
+  const id = "m-"+uid(), n = Math.ceil(bytes.length/CHUNK);
+  await FB.set("media/"+id, {owner:S.user.uid, type:"image/gif", size:bytes.length, chunks:n, createdAt:FB.now()});
+  for(let i=0;i<n;i++){ if(n>1) toast(`Subiendo GIF… ${i+1} de ${n}`); await FB.setBytes(`media/${id}/chunks/${i}`, bytes.subarray(i*CHUNK, (i+1)*CHUNK)); }
+  mediaURL[id] = URL.createObjectURL(new Blob([bytes], {type:"image/gif"}));
+  return "media:"+id;
+}
+function loadMedia(id){
+  if(mediaURL[id]) return Promise.resolve(mediaURL[id]);
+  return mediaLoading[id] ||= (async()=>{
+    const meta = await FB.get("media/"+id); if(!meta) return null;
+    const parts = await Promise.all([...Array(meta.chunks).keys()].map(i=>FB.getBytes(`media/${id}/chunks/${i}`)));
+    return mediaURL[id] = URL.createObjectURL(new Blob(parts, {type:meta.type||"image/gif"}));
+  })().catch(e=>{ delete mediaLoading[id]; console.warn("No se pudo cargar la imagen", e); return null; });
+}
+function hydrateMedia(){ document.querySelectorAll("img[data-media]").forEach(img=>{ const id = img.dataset.media; if(img.src !== mediaURL[id]) loadMedia(id).then(u=>{ if(u && img.src !== u) img.src = u; }); }); }
+let hydrateTimer = null;
+new MutationObserver(()=>{ clearTimeout(hydrateTimer); hydrateTimer = setTimeout(()=>{ if(FB) hydrateMedia(); }, 30); }).observe(document.body, {childList:true, subtree:true});
+
 Music.loader = async id => {
   if(!S.isTeacher) return null;
   const meta = SONGS.find(s=>s.id===id); if(!meta) return null;
@@ -170,7 +192,7 @@ function viewEditor(){
         <button class="btn small ghost" data-action="qdown" data-i="${i}" ${i===d.questions.length-1?"disabled":""} aria-label="Bajar">↓</button>
         <button class="btn small ghost danger" data-action="qdel" data-i="${i}">Eliminar</button></div>
       <textarea class="inp" rows="2" data-bind="questions.${i}.text" placeholder="Escribe la pregunta" style="border:1px solid var(--line);border-radius:9px;padding:9px 11px;background:var(--surface)">${esc(q.text)}</textarea>
-      ${q.img?`<div class="row"><img class="thumb" src="${q.img}" alt=""><button class="btn small ghost danger" data-action="qimgdel" data-i="${i}">Quitar imagen</button></div>`:""}
+      ${q.img?`<div class="row">${imgTag(q.img, 'class="thumb" alt=""')}<button class="btn small ghost danger" data-action="qimgdel" data-i="${i}">Quitar imagen</button></div>`:""}
       <div class="ans-grid">${q.answers.map((a,j)=>`
         <div class="ans-in ${q.correct===j?"ok":""}"><span class="let">${"ABCD"[j]}</span>
           <input type="text" value="${esc(a)}" data-bind="questions.${i}.answers.${j}" placeholder="${j<2?"Respuesta":"Opcional"}">
@@ -204,13 +226,8 @@ function viewEditor(){
     </div></div>`;
 }
 function setPath(obj, path, val){ const p = path.split("."); let o = obj; for(let i=0;i<p.length-1;i++) o = o[p[i]]; o[p[p.length-1]] = val; }
-const GIF_MAX = 450*1024;
 function readImage(file, maxW, cb){
   const fr = new FileReader();
-  if(file.type==="image/gif"){ // keep animated GIFs as they are (a canvas would freeze them on the first frame)
-    if(file.size > GIF_MAX){ toast(`Este GIF ocupa ${Math.round(file.size/1024)} KB y el máximo son 450 KB. Prueba con uno más pequeño.`); return; }
-    fr.onload = () => cb(fr.result); fr.readAsDataURL(file); return;
-  }
   fr.onload = () => { const img = new Image(); img.onload = () => {
       const sc = Math.min(1, maxW/img.width); const c = document.createElement("canvas"); c.width = Math.round(img.width*sc); c.height = Math.round(img.height*sc);
       c.getContext("2d").drawImage(img,0,0,c.width,c.height); cb(c.toDataURL(maxW===500?"image/png":"image/jpeg", .82)); };
@@ -597,7 +614,7 @@ async function hostNext(){
 function paintHostQuestion(){
   const q = G.quiz.questions[G.qi];
   paint(`<h1 class="s-title">${esc(q.text)}</h1>
-    ${q.img?`<img class="qimg" src="${q.img}" alt="">`:""}
+    ${q.img?imgTag(q.img, 'class="qimg" alt=""'):""}
     <div class="mid"><div class="timer" id="tm">${q.time}</div>${M({size:"92px"})}<div class="center"><div class="bigcode" id="na" style="font-size:2.6rem;letter-spacing:0">0</div><span class="s-sub">respuestas</span></div>
       <button class="s-btn" data-action="hostskip">Mostrar respuesta</button></div>
     <div class="answers">${q.answers.map((a,j)=>a?`<div class="answer a${j}"><span class="lt">${"ABCD"[j]}</span>${esc(a)}</div>`:"").join("")}</div>`);
@@ -679,7 +696,7 @@ function playerQuestion(){
   if(G.my[G.qi]!=null) return paintWaiting();
   paint(`<div class="mid"><div class="timer" id="tm">${q.time}</div>${M({size:"80px"})}<span class="pill" style="background:var(--s-panel);border:1px solid var(--s-line);padding:6px 12px;border-radius:999px;font-weight:700">${G.me.score||0} pts</span></div>
     <h1 class="s-title">${esc(q.text)}</h1>
-    ${q.img?`<img class="qimg" src="${q.img}" alt="">`:""}
+    ${q.img?imgTag(q.img, 'class="qimg" alt=""'):""}
     <div class="answers">${q.answers.map((a,j)=>a?`<button class="answer a${j}" data-action="pick" data-j="${j}"><span class="lt">${"ABCD"[j]}</span>${esc(a)}</button>`:"").join("")}</div>`);
   G.timer = setInterval(()=>{ const left=Math.max(0,Math.ceil(q.time-(Date.now()-G.qStartLocal)/1000)); const tm=$("#tm"); if(tm) tm.textContent=left; if(left<=0){ clearInterval(G.timer); if(G.my[G.qi]==null){ G.my[G.qi]=-1; paintWaiting("¡Se acabó el tiempo!"); } } }, 200);
 }
@@ -715,7 +732,7 @@ function soloNext(){
   G.qi++; if(G.qi >= G.total) return soloEnd();
   const q = G.quiz.questions[G.qi]; G.phase="q"; G.t0 = Date.now(); veil(.82);
   paint(`<div class="mid"><div class="timer" id="tm">${q.time}</div>${M({size:"80px"})}<span class="pill" style="background:var(--s-panel);border:1px solid var(--s-line);padding:6px 12px;border-radius:999px;font-weight:700">${G.score} pts</span></div>
-    <h1 class="s-title">${esc(q.text)}</h1>${q.img?`<img class="qimg" src="${q.img}" alt="">`:""}
+    <h1 class="s-title">${esc(q.text)}</h1>${q.img?imgTag(q.img, 'class="qimg" alt=""'):""}
     <div class="answers">${q.answers.map((a,j)=>a?`<button class="answer a${j}" data-action="spick" data-j="${j}"><span class="lt">${"ABCD"[j]}</span>${esc(a)}</button>`:"").join("")}</div>`);
   G.timer = setInterval(()=>{ const left=Math.max(0,Math.ceil(q.time-(Date.now()-G.t0)/1000)); const tm=$("#tm"); if(tm) tm.textContent=left; if(left<=0) soloAnswer(-1); }, 200);
 }
@@ -857,9 +874,12 @@ document.addEventListener("change", e=>{
   }
   if(t.dataset.upload && t.files && t.files[0]){
     const f = t.files[0], kind = t.dataset.upload;
-    readImage(f, kind==="bg"?1200:kind==="mascot"?500:700, url=>{ const c=ambTarget();
+    const apply = url=>{ const c=ambTarget();
       if(kind==="bg"){ c.bg=url; c.scene="photo"; } else if(kind==="mascot"){ c.mascotImg=url; c.costume="own"; } else S.draft.questions[+t.dataset.i].img=url;
-      if(S.view==="entrada") save(); render(); });
+      if(S.view==="entrada") save(); render(); };
+    t.value = "";
+    if(f.type==="image/gif" || /\.gif$/i.test(f.name)) run(uploadMedia(f).then(apply), "GIF subido");   // animated: stored as is
+    else readImage(f, kind==="bg"?1200:kind==="mascot"?500:700, apply);
   }
 });
 document.addEventListener("keydown", e=>{

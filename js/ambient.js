@@ -8,7 +8,7 @@ const LS = {
 };
 const uid = () => Math.random().toString(36).slice(2, 10);
 const DOMAIN = "iesicilia.cat";
-function toast(msg){ const t=document.createElement("div"); t.className="toast"; t.textContent=msg; document.body.appendChild(t); setTimeout(()=>t.remove(),2600); }
+function toast(msg){ document.querySelectorAll(".toast").forEach(x=>x.remove()); const t=document.createElement("div"); t.className="toast"; t.setAttribute("role","status"); t.textContent=msg; document.body.appendChild(t); setTimeout(()=>t.remove(), Math.max(2600, String(msg).length*70)); }
 function fmtDate(iso){ const d=new Date(iso); return d.toLocaleDateString("es-ES",{day:"numeric",month:"short",year:"numeric"}); }
 function rng(seed){ let s=seed>>>0; return ()=>{ s=(s*1664525+1013904223)>>>0; return s/4294967296; }; }
 
@@ -27,6 +27,13 @@ const PRESETS = {
   relax:{name:"Tranquila", bpm:84, wave:"sine", vol:.06, lead:[67,71,74,71,64,67,71,67,65,69,72,69,62,67,71,74], bass:[43,40,41,38], bwave:"sine"},
   fiesta:{name:"Fiesta", bpm:128, wave:"triangle", vol:.07, lead:[76,79,83,79,77,81,84,81,74,77,81,77,76,79,83,88], bass:[52,57,50,55], bwave:"square"}
 };
+/* Large/animated images are stored apart as "media:<id>"; their blob URLs live here once loaded. */
+const mediaURL = {};
+const BLANK_IMG = "data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7";
+function imgTag(v, attrs){
+  if(v && String(v).startsWith("media:")){ const id = v.slice(6); return `<img data-media="${esc(id)}" src="${mediaURL[id]||BLANK_IMG}" ${attrs}>`; }
+  return `<img src="${v}" ${attrs}>`;
+}
 let SONGS = []; // teacher's uploaded songs: {id, name, size, chunks}
 const Music = {
   ctx:null, timer:null, audio:null, muted:false, src:null, token:0, buffers:{}, loader:null,
@@ -133,7 +140,7 @@ function mascotSVG(key, o={}){
 }
 function mascotHTML(c, o={}){
   const anim = o.anim || c.anim || "bounce";
-  const inner = c.costume==="own" && c.mascotImg ? `<img src="${c.mascotImg}" alt="Mascota">` : mascotSVG(c.costume, o);
+  const inner = c.costume==="own" && c.mascotImg ? imgTag(c.mascotImg, 'alt="Mascota"') : mascotSVG(c.costume, o);
   return `<div class="mascot m-${anim}" style="--ms:${o.size||"160px"}">${inner}</div>`;
 }
 const SV = inner => `<svg viewBox="0 0 1600 900" preserveAspectRatio="xMidYMid slice" aria-hidden="true">${inner}</svg>`;
@@ -162,7 +169,7 @@ const SCENES = {
   cuaderno(){ let l=""; for(let y=60;y<900;y+=44) l+=`<line x1="0" y1="${y}" x2="1600" y2="${y}" stroke="#9cc3e8" stroke-width="2"/>`; return SV(`<rect width="1600" height="900" fill="#fbf8f1"/>${l}<line x1="170" y1="0" x2="170" y2="900" stroke="#e57373" stroke-width="3"/>`); }
 };
 const sceneCache = {};
-function sceneHTML(c){ const inner = c.scene==="photo" && c.bg ? `<img src="${c.bg}" alt="">` : (sceneCache[c.scene] ||= (SCENES[c.scene]||SCENES.pizarra)()); return `<div class="scene">${inner}</div>`; }
+function sceneHTML(c){ const inner = c.scene==="photo" && c.bg ? imgTag(c.bg, 'alt=""') : (sceneCache[c.scene] ||= (SCENES[c.scene]||SCENES.pizarra)()); return `<div class="scene">${inner}</div>`; }
 function emojiList(s){ s = s||""; let arr; try{ arr = [...new Intl.Segmenter("es",{granularity:"grapheme"}).segment(s)].map(x=>x.segment); }catch(e){ arr = Array.from(s); } return arr.filter(x=>x.trim()).slice(0,4); }
 function particlesHTML(c, n=16){
   const em = emojiList(c.emojis); if(!em.length) return `<div class="fx"></div>`;
