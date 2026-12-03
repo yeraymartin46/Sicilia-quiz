@@ -2,7 +2,8 @@
 /* ---------- grades (base 4) ---------- */
 const GRADE_LABEL = {1:"NA",2:"AS",3:"AN",4:"AE"};
 const GRADE_NAME = {1:"No assolit",2:"Assoliment satisfactori",3:"Assoliment notable",4:"Assoliment excel·lent"};
-let settings = {bands:[50,70,90], entry:packCustom("pinas"), entrySrc:"own"};
+const DEFAULT_GROUPS = ["1r ESO A","1r ESO B","1r ESO C","2n ESO A","2n ESO B","2n ESO C","3r ESO A","3r ESO B","4t ESO A","4t ESO B"];
+let settings = {bands:[50,70,90], entry:packCustom("pinas"), entrySrc:"own", groups:[...DEFAULT_GROUPS], lastGroup:""};
 function gradeOf(correct, total){
   const pct = total ? correct/total*100 : 0; const b = settings.bands;
   return pct >= b[2] ? 4 : pct >= b[1] ? 3 : pct >= b[0] ? 2 : 1;
@@ -14,18 +15,20 @@ function gradeAvgHTML(v){ const g=Math.round(v); return `<span class="grade g${M
 let FB = null;              // Firebase helpers (from fb.js)
 let quizzes = [];           // teacher's quizzes
 let records = [];           // grouped results
-const S = { view:"", draft:null, user:null, isTeacher:false, role:"alu", notasTab:"alumno", filt:{materia:"",tema:"",grupo:""}, importText:null, joinErr:"", bandsN:10, loading:true, prefill:"", game:null };
-const PROF_TABS = [["quizzes","Mis quizzes"],["importar","Crear con IA / importar"],["notas","Notas"],["entrada","Pantalla de entrada"],["ajustes","Escala de notas"]];
+const S = { view:"", draft:null, user:null, isTeacher:false, role:"alu", notasTab:"grupo", filt:{materia:"",tema:"",grupo:""}, importText:null, joinErr:"", bandsN:10, loading:true, prefill:"", game:null };
+const PROF_TABS = [["quizzes","Mis quizzes"],["importar","Crear con IA / importar"],["notas","Notas"],["grupos","Grupos"],["entrada","Pantalla de entrada"],["ajustes","Escala de notas"]];
 const ALU_TABS = [["entrar","Entrar en partida"],["misnotas","Mis notas"]];
 const ts = v => v && v.toDate ? v.toDate().toISOString() : (typeof v === "string" ? v : new Date().toISOString());
 
 async function loadSettings(){
   const g = await FB.get("settings/grading"); if(g && Array.isArray(g.bands)) settings.bands = g.bands;
   const e = await FB.get("settings/entry"); if(e && e.custom){ settings.entry = normCustom(e.custom); settings.entrySrc = e.src || "own"; }
+  const gr = await FB.get("settings/groups"); if(gr && Array.isArray(gr.list)){ settings.groups = gr.list; settings.lastGroup = gr.last || ""; }
 }
 async function saveSettings(){
   if(!S.isTeacher) return;
   await FB.set("settings/grading", {bands:settings.bands});
+  await FB.set("settings/groups", {list:settings.groups, last:settings.lastGroup||""});
   const q = settings.entrySrc!=="own" ? quizzes.find(x=>x.id===settings.entrySrc) : null;
   // students can't read quizzes, so we store the resolved look of the entry screen here
   await FB.set("settings/entry", {src:settings.entrySrc, own:settings.entry, custom: q ? q.custom : settings.entry});
@@ -69,8 +72,8 @@ async function loadRecords(cond){
   const rows = await FB.list("results", cond);
   const by = {};
   rows.forEach(r=>{ const k = r.gameCode + "|" + ts(r.date).slice(0,16);
-    (by[k] ||= {id:k, date:ts(r.date), quizId:r.quizId, title:r.title, materia:r.materia, tema:r.tema, grupo:r.grupo, total:r.total, results:[]})
-      .results.push({name:r.name, nick:r.nick, email:r.email, correct:r.correct, points:r.points}); });
+    const rec = (by[k] ||= {id:k, gameCode:r.gameCode, date:ts(r.date), quizId:r.quizId, title:r.title, materia:r.materia, tema:r.tema, grupo:r.grupo||"Sin grupo", total:r.total, results:[], ids:[]});
+    rec.ids.push(r.id); rec.results.push({name:r.name, nick:r.nick, email:r.email, correct:r.correct, points:r.points}); });
   records = Object.values(by);
 }
 async function saveQuiz(q){
@@ -94,7 +97,7 @@ function render(){
   const active = S.view==="editor" ? "quizzes" : S.view;
   tabsEl.innerHTML = tabs.map(([k,l])=>`<button data-action="tab" data-v="${k}" aria-current="${active===k}">${l}</button>`).join("")
     + `<span class="spacer"></span><button data-action="logout" class="btn ghost small" style="border-bottom:0">${esc(S.user.email)} · Salir</button>`;
-  const v = { entrada:viewEntrada, quizzes:viewQuizzes, editor:viewEditor, importar:viewImport, notas:viewNotas, ajustes:viewAjustes, entrar:viewEntrar, misnotas:viewMisNotas }[S.view] || (S.role==="prof"?viewQuizzes:viewEntrar);
+  const v = { grupos:viewGrupos, entrada:viewEntrada, quizzes:viewQuizzes, editor:viewEditor, importar:viewImport, notas:viewNotas, ajustes:viewAjustes, entrar:viewEntrar, misnotas:viewMisNotas }[S.view] || (S.role==="prof"?viewQuizzes:viewEntrar);
   app.innerHTML = v();
   if(S.view==="importar") updateImportPreview();
 }
@@ -324,46 +327,79 @@ function opt(list, sel, all){ return `<option value="">${all}</option>`+list.map
 function studentSummary(recs){
   const map = new Map();
   for(const r of recs) for(const x of r.results){
-    const s = map.get(x.email) || {name:x.name, email:x.email, n:0, c:0, t:0, gsum:0, last:null};
+    const s = map.get(x.email) || {name:x.name, email:x.email, n:0, c:0, t:0, gsum:0, last:null, grupos:new Set()}; s.grupos.add(r.grupo);
     s.n++; s.c+=x.correct; s.t+=r.total; s.gsum+=gradeOf(x.correct,r.total); s.last = s.last && s.last.date > r.date ? s.last : {date:r.date, g:gradeOf(x.correct,r.total)};
     map.set(x.email, s);
   }
   return [...map.values()].sort((a,b)=>a.name.localeCompare(b.name));
 }
+function avgOf(r){ return r.results.reduce((a,x)=>a+gradeOf(x.correct,r.total),0)/Math.max(1,r.results.length); }
+function matchHTML(r, showGroup=true){
+  const groupOpts = [...new Set([...settings.groups, r.grupo])];
+  return `<details class="match"><summary><div><b>${esc(r.title)}</b><br><span class="muted" style="font-size:.85rem">${fmtDate(r.date)}${showGroup?` · <span class="chip">${esc(r.grupo)}</span>`:""} · ${r.results.length} alumnos · ${r.total} preguntas</span></div><span class="muted" style="font-size:.8rem">media</span>${gradeAvgHTML(avgOf(r))}</summary>
+    <div class="inner"><div class="row" style="margin-bottom:10px"><label class="label" for="rg-${esc(r.id)}">Grupo de esta partida</label>
+      <select id="rg-${esc(r.id)}" class="inp" style="width:auto" data-recgrupo="${esc(r.id)}">${groupOpts.map(g=>`<option ${g===r.grupo?"selected":""}>${esc(g)}</option>`).join("")}</select></div>
+    <div class="tbl"><table><thead><tr><th>Alumno/a</th><th>Jugador</th><th class="num">Aciertos</th><th class="num">Puntos</th><th>Nota</th></tr></thead><tbody>
+    ${[...r.results].sort((a,b)=>a.name.localeCompare(b.name)).map(x=>`<tr><td>${esc(x.name)}</td><td class="muted">${esc(x.nick||"")}</td><td class="num">${x.correct} / ${r.total}</td><td class="num">${x.points}</td><td>${gradeHTML(gradeOf(x.correct,r.total))}</td></tr>`).join("")}
+    </tbody></table></div></div></details>`;
+}
+function groupStats(list){
+  const students = new Set(list.flatMap(r=>r.results.map(x=>x.email)));
+  const all = list.flatMap(r=>r.results.map(x=>gradeOf(x.correct,r.total)));
+  return {partidas:list.length, alumnos:students.size, media: all.length ? all.reduce((a,b)=>a+b,0)/all.length : null};
+}
 function viewNotas(){
   const materias = [...new Set(records.map(r=>r.materia))].sort();
   const temas = [...new Set(records.filter(r=>!S.filt.materia||r.materia===S.filt.materia).map(r=>r.tema))].sort();
-  const grupos = [...new Set(records.map(r=>r.grupo))].sort();
+  const grupos = [...new Set([...settings.groups.filter(g=>records.some(r=>r.grupo===g)), ...records.map(r=>r.grupo)])];
   const recs = filteredRecords();
   let body = "";
   if(!recs.length) body = `<div class="panel center muted">Todavía no hay partidas con estos filtros. Cuando termine una partida, las notas aparecerán aquí.</div>`;
   else if(S.notasTab==="alumno"){
     const rows = studentSummary(recs);
-    body = `<div class="tbl"><table><thead><tr><th>Alumno/a</th><th class="num">Partidas</th><th class="num">Aciertos</th><th>Nota media</th><th>Última</th></tr></thead><tbody>
-      ${rows.map(s=>`<tr><td><b>${esc(s.name)}</b><br><span class="muted" style="font-size:.8rem">${esc(s.email)}</span></td><td class="num">${s.n}</td><td class="num">${Math.round(s.c/s.t*100)} %</td><td>${gradeAvgHTML(s.gsum/s.n)}</td><td>${gradeHTML(s.last.g)}</td></tr>`).join("")}
+    body = `<div class="tbl"><table><thead><tr><th>Alumno/a</th><th>Grupo</th><th class="num">Partidas</th><th class="num">Aciertos</th><th>Nota media</th><th>Última</th></tr></thead><tbody>
+      ${rows.map(s=>`<tr><td><b>${esc(s.name)}</b><br><span class="muted" style="font-size:.8rem">${esc(s.email)}</span></td><td>${[...s.grupos].map(g=>`<span class="chip">${esc(g)}</span>`).join(" ")}</td><td class="num">${s.n}</td><td class="num">${Math.round(s.c/s.t*100)} %</td><td>${gradeAvgHTML(s.gsum/s.n)}</td><td>${gradeHTML(s.last.g)}</td></tr>`).join("")}
       </tbody></table></div>`;
+  } else if(S.notasTab==="grupo"){
+    const order = [...settings.groups, ...new Set(recs.map(r=>r.grupo))];
+    const byG = {}; recs.forEach(r=>(byG[r.grupo] ||= []).push(r));
+    body = [...new Set(order)].filter(g=>byG[g]).map(g=>{ const list=byG[g], st=groupStats(list);
+      const byQuiz = {}; list.forEach(r=>(byQuiz[r.title] ||= []).push(r));
+      return `<div class="group-h"><h2>${esc(g)}</h2><span class="count">${st.partidas} partidas · ${st.alumnos} alumnos</span><span class="spacer"></span>${st.media!=null?`<span class="muted" style="font-size:.8rem">media del grupo</span>${gradeAvgHTML(st.media)}`:""}</div>`+
+        Object.entries(byQuiz).map(([t,l])=>`<p class="label" style="margin:12px 0 6px">${esc(l[0].materia)} · ${esc(l[0].tema)}</p>`+l.map(r=>matchHTML(r,false)).join("")).join(""); }).join("");
   } else {
     const groups = {};
     recs.forEach(r=>{ (groups[r.materia] ||= {}); (groups[r.materia][r.tema] ||= []).push(r); });
     body = Object.entries(groups).map(([m,ts])=>`<div class="group-h"><h2>${esc(m)}</h2><span class="count">${Object.values(ts).flat().length} partidas</span></div>`+
-      Object.entries(ts).map(([t,list])=>`<p class="label" style="margin:12px 0 6px">${esc(t)}</p>`+list.map(r=>{
-        const avg = r.results.reduce((a,x)=>a+gradeOf(x.correct,r.total),0)/r.results.length;
-        return `<details class="match"><summary><div><b>${esc(r.title)}</b><br><span class="muted" style="font-size:.85rem">${fmtDate(r.date)} · ${esc(r.grupo)} · ${r.results.length} alumnos · ${r.total} preguntas</span></div><span class="muted" style="font-size:.8rem">media</span>${gradeAvgHTML(avg)}</summary>
-          <div class="inner tbl" style="border:0"><table><thead><tr><th>Alumno/a</th><th class="num">Aciertos</th><th class="num">Puntos</th><th>Nota</th></tr></thead><tbody>
-          ${[...r.results].sort((a,b)=>a.name.localeCompare(b.name)).map(x=>`<tr><td>${esc(x.name)}</td><td class="num">${x.correct} / ${r.total}</td><td class="num">${x.points}</td><td>${gradeHTML(gradeOf(x.correct,r.total))}</td></tr>`).join("")}
-          </tbody></table></div></details>`; }).join("")).join("")).join("");
+      Object.entries(ts).map(([t,list])=>`<p class="label" style="margin:12px 0 6px">${esc(t)}</p>`+list.map(r=>matchHTML(r)).join("")).join("")).join("");
   }
   return `<div class="stack">
     <div class="row"><div><h1>Notas</h1><p class="muted">Todas las partidas guardadas. La nota va de 1 a 4 según el porcentaje de aciertos (la rapidez solo cuenta para el ranking del juego).</p></div><div class="spacer"></div>
       <button class="btn" data-action="csv">Copiar para Excel</button></div>
     <div class="row">
+      <select class="inp" style="width:auto" data-filt="grupo" aria-label="Grupo">${opt(grupos,S.filt.grupo,"Todos los grupos")}</select>
       <select class="inp" style="width:auto" data-filt="materia" aria-label="Materia">${opt(materias,S.filt.materia,"Todas las materias")}</select>
       <select class="inp" style="width:auto" data-filt="tema" aria-label="Tema">${opt(temas,S.filt.tema,"Todos los temas")}</select>
-      <select class="inp" style="width:auto" data-filt="grupo" aria-label="Grupo">${opt(grupos,S.filt.grupo,"Todos los grupos")}</select>
       <span class="spacer"></span>
-      <div class="seg"><button data-action="ntab" data-v="alumno" aria-pressed="${S.notasTab==="alumno"}">Por alumno</button><button data-action="ntab" data-v="partida" aria-pressed="${S.notasTab==="partida"}">Por materia y tema</button></div>
+      <div class="seg"><button data-action="ntab" data-v="grupo" aria-pressed="${S.notasTab==="grupo"}">Por grupo</button><button data-action="ntab" data-v="alumno" aria-pressed="${S.notasTab==="alumno"}">Por alumno</button><button data-action="ntab" data-v="partida" aria-pressed="${S.notasTab==="partida"}">Por materia y tema</button></div>
     </div>
     ${body}</div>`;
+}
+function viewGrupos(){
+  const used = g => records.filter(r=>r.grupo===g);
+  const extra = [...new Set(records.map(r=>r.grupo))].filter(g=>!settings.groups.includes(g));
+  return `<div class="stack" style="max-width:820px">
+    <div><h1>Grupos</h1><p class="muted">Tus grupos clase. Al lanzar una partida eliges el grupo que juega, y así ves los resultados de cada grupo por separado aunque jueguen el mismo quiz.</p></div>
+    <div class="panel row"><input id="newgroup" class="inp" style="flex:1;min-width:180px" maxlength="30" placeholder="Nombre del grupo, p. ej. 1r ESO D"><button class="btn primary" data-action="addgroup">Añadir grupo</button></div>
+    <div class="tbl"><table><thead><tr><th>Grupo</th><th class="num">Partidas</th><th class="num">Alumnos</th><th>Media</th><th></th></tr></thead><tbody>
+    ${[...settings.groups, ...extra].map(g=>{ const st=groupStats(used(g)), mine=settings.groups.includes(g);
+      return `<tr><td><b>${esc(g)}</b>${mine?"":` <span class="muted" style="font-size:.8rem">(ya no está en tu lista)</span>`}</td><td class="num">${st.partidas}</td><td class="num">${st.alumnos}</td><td>${st.media!=null?gradeAvgHTML(st.media):`<span class="muted">—</span>`}</td>
+        <td style="white-space:nowrap;text-align:right">${st.partidas?`<button class="btn small" data-action="seegroup" data-v="${esc(g)}">Ver notas</button>`:""}
+        ${mine?`<button class="btn small ghost" data-action="rengroup" data-v="${esc(g)}">Renombrar</button><button class="btn small ghost danger" data-action="delgroup" data-v="${esc(g)}">Quitar</button>`:""}</td></tr>`; }).join("")}
+    </tbody></table></div>
+    <p class="hint">Quitar un grupo de la lista no borra sus notas. Si te equivocaste de grupo al lanzar una partida, puedes cambiarlo desde Notas, dentro de esa partida.</p>
+    ${S.renaming?`<div class="panel row"><label class="label" for="rengroup">Nuevo nombre para «${esc(S.renaming)}»</label><input id="rengroup" class="inp" style="flex:1;min-width:160px" maxlength="30" value="${esc(S.renaming)}"><button class="btn primary" data-action="dorename">Guardar</button><button class="btn ghost" data-action="cancelrename">Cancelar</button></div>`:""}
+  </div>`;
 }
 function buildCSV(){
   const rows = [["Fecha","Grupo","Materia","Tema","Quiz","Alumno","Correo","Aciertos","Preguntas","Nota (1-4)"]];
@@ -506,7 +542,7 @@ const pts = (ms, limit) => Math.max(0, Math.round(1000*(1-.5*Math.min(1, ms/(lim
 /* ---------- host (teacher screen) ---------- */
 async function hostStart(quiz){
   let code; for(let i=0;i<20;i++){ code = String(100000 + Math.floor(Math.random()*900000)); if(!(await FB.get("games/"+code))) break; }
-  const grupo = quiz.curso==="2º ESO"?"2n ESO A":"1r ESO B";
+  const grupo = settings.groups.includes(settings.lastGroup) ? settings.lastGroup : (settings.groups[0] || "Sin grupo");
   await FB.set("games/"+code, {owner:S.user.uid, quizId:quiz.id, title:quiz.title, materia:quiz.materia, tema:quiz.tema, grupo, custom:quiz.custom,
     total:quiz.questions.length, questions:quiz.questions.map(q=>({text:q.text, answers:q.answers, time:q.time, img:q.img||null})), phase:"lobby", qi:-1, reveal:null, createdAt:FB.now()});
   await FB.set(`games/${code}/secret/key`, {correct:quiz.questions.map(q=>q.correct)});
@@ -528,7 +564,7 @@ function paintLobby(){
         <p class="s-sub">Entrad en la app con la cuenta del instituto y escribid el código</p>
         <div class="bigcode">${G.code}</div>
         <div class="row" style="justify-content:center"><label class="s-sub" for="grupo-sel">Grupo</label>
-          <select id="grupo-sel" class="sbtn" data-grupo style="background:var(--s-panel);color:inherit">${["1r ESO A","1r ESO B","1r ESO C","2n ESO A","2n ESO B","2n ESO C","3r ESO A","3r ESO B","4t ESO A","4t ESO B"].map(g=>`<option ${g===G.grupo?"selected":""}>${g}</option>`).join("")}</select></div>
+          <select id="grupo-sel" class="sbtn" data-grupo style="background:var(--s-panel);color:inherit">${settings.groups.map(g=>`<option ${g===G.grupo?"selected":""}>${g}</option>`).join("")}</select></div>
         ${shareBoxHTML(G.code)}
         <p class="s-sub" style="font-size:.85rem">Pulsa un nombre para expulsarlo de la partida.</p>
       </div>
@@ -705,7 +741,7 @@ document.addEventListener("click", e=>{
   switch(a){
     case "role": setRole(b.dataset.v); break;
     case "tab": S.view = b.dataset.v; S.draft=null; Music.stop(); render(); window.scrollTo(0,0);
-      if(S.view==="notas") run(loadRecords(["owner","==",S.user.uid]).then(render));
+      if(S.view==="notas" || S.view==="grupos") run(loadRecords(["owner","==",S.user.uid]).then(render));
       if(S.view==="misnotas") run(loadRecords(["email","==",S.user.email]).then(render));
       break;
     case "new": S.draft = {id:genId(), title:"", materia:"", tema:"", curso:"1º ESO", custom:packCustom("pizarra"), questions:[newQuestion()], _isNew:true}; S.view="editor"; render(); break;
@@ -738,6 +774,15 @@ document.addEventListener("click", e=>{
       S.draft = {id:genId(), title:q.title||"Quiz importado", materia:q.materia||"Sin materia", tema:q.tema||"General", curso:q.curso||"1º ESO", custom:packCustom("pizarra"), questions:q.questions.map(x=>({...x, img:null})), _isNew:true};
       S.view="editor"; S.importText=null; render(); window.scrollTo(0,0); toast("Revisa el quiz y pulsa Guardar"); break; }
     case "ntab": S.notasTab=b.dataset.v; render(); break;
+    case "addgroup": { const n=($("#newgroup").value||"").trim().replace(/\s+/g," "); if(!n) break; if(settings.groups.some(g=>g.toLowerCase()===n.toLowerCase())){ toast("Ese grupo ya existe"); break; } settings.groups.push(n); save(); render(); toast("Grupo añadido"); break; }
+    case "delgroup": if(b.dataset.confirm){ settings.groups = settings.groups.filter(g=>g!==b.dataset.v); save(); render(); } else { b.dataset.confirm="1"; b.textContent="¿Seguro?"; } break;
+    case "rengroup": S.renaming=b.dataset.v; render(); setTimeout(()=>$("#rengroup")?.focus(),30); break;
+    case "cancelrename": S.renaming=null; render(); break;
+    case "dorename": { const old=S.renaming, n=($("#rengroup").value||"").trim().replace(/\s+/g," "); if(!n || n===old){ S.renaming=null; render(); break; }
+      if(settings.groups.some(g=>g!==old && g.toLowerCase()===n.toLowerCase())){ toast("Ya hay un grupo con ese nombre"); break; }
+      const ids = records.filter(r=>r.grupo===old).flatMap(r=>r.ids);
+      run(FB.batch(ids.map(id=>({type:"update", path:"results/"+id, data:{grupo:n}}))).then(()=>{ settings.groups = settings.groups.map(g=>g===old?n:g); if(settings.lastGroup===old) settings.lastGroup=n; records.forEach(r=>{ if(r.grupo===old) r.grupo=n; }); S.renaming=null; save(); render(); }), "Grupo renombrado"); break; }
+    case "seegroup": S.view="notas"; S.notasTab="grupo"; S.filt={materia:"",tema:"",grupo:b.dataset.v}; render(); window.scrollTo(0,0); break;
     case "seed": { b.disabled=true; const qs = JSON.parse(JSON.stringify(SAMPLE_QUIZZES)).map(q=>({...q, id:genId(), custom:normCustom(q.custom)}));
       qs.forEach(q=>{ delete q.code; q.questions.forEach(x=>x.img=null); });
       run(Promise.all(qs.map(saveQuiz)).then(()=>{ quizzes.push(...qs); render(); }), "Quizzes de ejemplo añadidos"); break; }
@@ -795,7 +840,9 @@ document.addEventListener("change", e=>{
   const t = e.target;
   if(t.dataset.filt){ S.filt[t.dataset.filt]=t.value; if(t.dataset.filt==="materia") S.filt.tema=""; render(); }
   if(t.dataset.band!==undefined || t.dataset.bandsn!==undefined){ render(); }
-  if(t.dataset.grupo!==undefined && G){ G.grupo=t.value; FB.update("games/"+G.code, {grupo:t.value}).catch(()=>{}); }
+  if(t.dataset.grupo!==undefined && G){ G.grupo=t.value; settings.lastGroup=t.value; save(); FB.update("games/"+G.code, {grupo:t.value}).catch(()=>{}); }
+  if(t.dataset.recgrupo!==undefined){ const r = records.find(x=>x.id===t.dataset.recgrupo); if(r){ const g=t.value;
+    run(FB.batch(r.ids.map(id=>({type:"update", path:"results/"+id, data:{grupo:g}}))).then(()=>{ r.grupo=g; render(); }), "Partida movida a "+g); } }
   if(t.dataset.amb && t.tagName==="SELECT"){ ambTarget()[t.dataset.amb]=t.value; if(t.dataset.amb==="music") Music.stop(); if(S.view==="entrada") save(); render(); }
   if(t.dataset.entrysrc!==undefined){ settings.entrySrc=t.value; save(); render(); }
   if(t.dataset.upload==="song" && t.files && t.files[0]){
@@ -812,6 +859,8 @@ document.addEventListener("change", e=>{
 });
 document.addEventListener("keydown", e=>{
   if(e.key==="Enter" && e.target.id==="nick"){ $('[data-action="play"]').click(); }
+  if(e.key==="Enter" && e.target.id==="newgroup"){ $('[data-action="addgroup"]').click(); }
+  if(e.key==="Enter" && e.target.id==="rengroup"){ $('[data-action="dorename"]').click(); }
   if(e.key==="Enter" && e.target.id==="code"){ $('[data-action="join"]').click(); }
 });
 function ambTarget(){ return S.view==="editor" && S.draft ? S.draft.custom : settings.entry; }
