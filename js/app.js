@@ -313,7 +313,9 @@ function viewEditor(){
           <div class="f3">
             <div class="field"><span class="label">Materia</span><input data-bind="materia" value="${esc(d.materia)}" list="dl-materias"></div>
             <div class="field"><span class="label">Tema</span><input data-bind="tema" value="${esc(d.tema)}"></div>
-            <div class="field"><span class="label">Curso</span><input data-bind="curso" value="${esc(d.curso)}" list="dl-cursos"></div>
+            <div class="field"><span class="label">Curso o grupo</span><select class="inp" data-bind="curso">${(()=>{ const C=["1º ESO","2º ESO","3º ESO","4º ESO"], extra = d.curso && !C.includes(d.curso) && !settings.groups.includes(d.curso) ? [d.curso] : [];
+              const o = v => `<option value="${esc(v)}" ${v===d.curso?"selected":""}>${esc(v)}</option>`;
+              return `${settings.groups.length?`<optgroup label="Mis grupos">${settings.groups.map(o).join("")}</optgroup>`:""}<optgroup label="Cursos">${[...C, ...extra].map(o).join("")}</optgroup>`; })()}</select></div>
           </div>
           <datalist id="dl-materias">${[...new Set(quizzes.map(q=>q.materia))].map(m=>`<option value="${esc(m)}">`).join("")}</datalist>
           <datalist id="dl-cursos"><option value="1º ESO"><option value="2º ESO"><option value="3º ESO"><option value="4º ESO"></datalist>
@@ -761,7 +763,8 @@ function viewGrupos(){
         ${temas.length?temas.map(temaBox).join(""):`<p class="hint">Crea un tema (por ejemplo «Fracciones») y después añádele sus quizzes. Así lo tendrás todo ordenado y podrás lanzar las partidas desde aquí.</p>`}
         ${renBox}${delBox}
         <div class="row g-foot">
-          ${st.partidas?`<button class="btn small" data-action="seegroup" data-v="${esc(g)}">📊 Ver notas del grupo</button>`:""}
+          ${st.partidas?`<button class="btn small" data-action="seegroup" data-v="${esc(g)}">📊 Ver notas del grupo</button>
+            <button class="btn small" data-action="xlsgroup" data-v="${esc(g)}">📥 Hoja de cálculo de notas</button>`:""}
           <span class="spacer"></span>
           <button class="btn small ghost" data-action="rengroup" data-v="${esc(g)}">Renombrar grupo</button>
           <button class="btn small ghost danger" data-action="delgroup" data-v="${esc(g)}">🗑 Eliminar grupo</button></div>
@@ -773,6 +776,29 @@ function viewGrupos(){
     ${settings.groups.length?settings.groups.map(groupBox).join(""):`<div class="panel center muted">No tienes grupos. Añade el primero arriba.</div>`}
     <p class="hint">Si te equivocaste de grupo al lanzar una partida, puedes cambiarlo desde Notas, dentro de esa partida.</p>
   </div>`;
+}
+// Hoja de cálculo de un grupo: una fila por alumno, una columna por partida (nota 1-4) y la media final
+function loadXLSX(){ return window.XLSX ? Promise.resolve(window.XLSX) : new Promise((res, rej)=>{ const sc=document.createElement("script");
+  sc.src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"; sc.onload=()=>res(window.XLSX); sc.onerror=()=>rej(new Error("no se pudo cargar el generador de hojas de cálculo. Revisa la conexión.")); document.head.appendChild(sc); }); }
+async function groupSheet(g){
+  const recs = records.filter(r=>r.grupo===g).sort((a,b)=>a.date.localeCompare(b.date));
+  if(!recs.length){ toast("Este grupo todavía no tiene partidas"); return; }
+  const XLSX = await loadXLSX();
+  const dd = iso => { const d=new Date(iso); return `${d.getDate()}/${d.getMonth()+1}`; };
+  const studs = new Map();
+  recs.forEach((r,ci)=>r.results.forEach(x=>{ const k=(x.email||x.name||"").toLowerCase();
+    const s = studs.get(k) || {name:x.name||x.nick||"", email:x.email||"", g:{}}; s.g[ci] = gradeOf(x.correct, r.total); studs.set(k, s); }));
+  const head = ["Alumno/a","Correo", ...recs.map(r=>`${r.title} (${dd(r.date)})`), "Partidas jugadas", "Media final (1-4)"];
+  const rows = [...studs.values()].sort((a,b)=>a.name.localeCompare(b.name)).map(s=>{ const gs=Object.values(s.g);
+    return [s.name, s.email, ...recs.map((r,ci)=>s.g[ci] ?? ""), gs.length, Math.round(gs.reduce((a,b)=>a+b,0)/gs.length*100)/100]; });
+  const avg = col => { const v=rows.map(r=>r[col]).filter(x=>x!==""); return v.length ? Math.round(v.reduce((a,b)=>a+b,0)/v.length*100)/100 : ""; };
+  const foot = ["Media del grupo","", ...recs.map((r,ci)=>avg(2+ci)), "", avg(head.length-1)];
+  const info = [[`Notas del grupo ${g}`],[`Escala: 1 NA · 2 AS · 3 AN · 4 AE. Vacío = no jugó esa partida. La media final solo cuenta las partidas jugadas.`],[]];
+  const ws = XLSX.utils.aoa_to_sheet([...info, head, ...rows, [], foot]);
+  ws["!cols"] = head.map((h,i)=>({wch: i===0?26 : i===1?30 : Math.min(28, Math.max(10, h.length))}));
+  const wb = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb, ws, "Notas");
+  const day = new Date().toISOString().slice(0,10);
+  XLSX.writeFile(wb, `Notas ${g.replace(/[\\/:*?"<>|]/g,"-")} ${day}.xlsx`);
 }
 function buildCSV(){
   const rows = [["Fecha","Grupo","Materia","Tema","Quiz","Alumno","Correo","Aciertos","Preguntas","Nota (1-4)"]];
@@ -1281,6 +1307,7 @@ document.addEventListener("click", e=>{
       else t = temasOf(g).find(x=>x.id===S.clsT);
       if(!t) break; if(t.quizzes.includes(qid)){ toast("Ya está en ese tema"); break; }
       t.quizzes.push(qid); save(); render(); toast(`Añadido a ${g} › ${t.name}`); break; }
+    case "xlsgroup": run(groupSheet(b.dataset.v)); break;
     case "hostg": settings.lastGroup=b.dataset.v; run(hostStart(findQ())); break;
     case "rengroup": S.renaming=b.dataset.v; S.delG=null; render(); setTimeout(()=>$("#rengroup")?.focus(),30); break;
     case "cancelrename": S.renaming=null; render(); break;
@@ -1354,6 +1381,12 @@ document.addEventListener("change", e=>{
   if(e.target.dataset.addq!==undefined && e.target.value){ const t=temasOf(e.target.dataset.v).find(x=>x.id===e.target.dataset.t);
     if(t && !t.quizzes.includes(e.target.value)){ t.quizzes.push(e.target.value); save(); render(); toast("Quiz añadido al tema"); } return; }
   const t = e.target;
+  if(t.dataset.bind==="curso" && S.draft && settings.groups.includes(t.value)){ // elegir un grupo como curso lo clasifica en ese grupo
+    const g=t.value, qid=S.draft.id;
+    if(!(settings.org[g]||[]).some(x=>x.quizzes.includes(qid))){ const n=cleanName(S.draft.tema)||"General";
+      const tm = temasOf(g).find(x=>x.name.toLowerCase()===n.toLowerCase()) || (temasOf(g).push({id:"t-"+uid(), name:n, quizzes:[]}), temasOf(g)[temasOf(g).length-1]);
+      tm.quizzes.push(qid); save(); toast(`Añadido al grupo ${g} › ${tm.name}`); }
+    S.clsG=g; render(); return; }
   if(t.dataset.filt){ S.filt[t.dataset.filt]=t.value; if(t.dataset.filt==="materia") S.filt.tema=""; render(); }
   if(t.dataset.band!==undefined || t.dataset.bandsn!==undefined){ render(); }
   if(t.dataset.grupo!==undefined && G){ G.grupo=t.value; settings.lastGroup=t.value; save(); FB.update("games/"+G.code, {grupo:t.value}).catch(()=>{}); }
