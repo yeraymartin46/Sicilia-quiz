@@ -286,7 +286,7 @@ function viewEditor(){
   const qs = d.questions.map((q,i)=>`
     <div class="qcard">
       <div class="qhead"><span class="qnum">${i+1}</span>
-        <select class="inp" style="width:auto" data-qtype="${i}" aria-label="Tipo de pregunta">${Object.entries(QTYPES).map(([k,v])=>`<option value="${k}" ${qType(q)===k?"selected":""}>${v.icon} ${v.name}</option>`).join("")}</select>
+        <select class="inp" style="width:auto" data-qtype="${i}" aria-label="Tipo de pregunta">${Object.entries(QTYPES).filter(([k])=>k!=="poll"||qType(q)==="poll").map(([k,v])=>`<option value="${k}" ${qType(q)===k?"selected":""}>${v.icon} ${v.name}</option>`).join("")}</select>
         <select class="inp" style="width:auto" data-bind="questions.${i}.time" data-num="1" aria-label="Tiempo">${[10,15,20,25,30,45,60,90,120].map(t=>`<option value="${t}" ${q.time==t?"selected":""}>${t} s</option>`).join("")}</select>
         <label class="btn small">Imagen<input type="file" accept="image/*" hidden data-upload="qimg" data-i="${i}"></label>
         <span class="spacer"></span>
@@ -315,7 +315,9 @@ function viewEditor(){
           <datalist id="dl-cursos"><option value="1º ESO"><option value="2º ESO"><option value="3º ESO"><option value="4º ESO"></datalist>
         </div>
         ${qs}
-        <button class="btn" data-action="qadd" style="align-self:flex-start">+ Añadir pregunta</button>
+        <div class="panel stack" style="gap:8px"><span class="label">Añadir pregunta</span>
+          <div class="row" style="gap:6px">${ADD_TYPES.map(t=>`<button class="btn small" data-action="qadd" data-v="${t}">+ ${QTYPES[t].icon} ${QTYPES[t].name}</button>`).join("")}</div>
+          <p class="hint">Puedes mezclar tipos en el mismo quiz. También puedes cambiar el tipo de cualquier pregunta con su desplegable.</p></div>
       </div>
       <aside class="panel stack">
         <h3>Ambientación de esta partida</h3>
@@ -411,15 +413,9 @@ Tipo: ordenar
 Tipo: escribir
 Tiempo: 30
 * Luna
-* La Luna
-
-7. ¿Qué planeta te gustaría visitar?
-Tipo: encuesta
-- Marte
-- Júpiter
-- Saturno
-- Ninguno`;
+* La Luna`;
 const ASK_TYPES = ["quiz","tf","multi","match","order","type"];
+const ADD_TYPES = ASK_TYPES;
 function readAsk(){ ["tema","materia","curso","n","lang","extra"].forEach(k=>{ const el=$("#ask-"+k); if(el) S.ask[k]=el.value.trim(); }); return S.ask; }
 const FORMAT_OF = {
   quiz:`Pregunta de 4 opciones
@@ -449,12 +445,7 @@ Tipo: ordenar
   type:`Pregunta de respuesta corta
 Tipo: escribir
 * respuesta
-* otra forma válida de escribirla`,
-  poll:`Pregunta de opinión
-Tipo: encuesta
-- opción
-- opción
-- opción`
+* otra forma válida de escribirla`
 };
 const RULE_OF = {
   quiz:"4 opciones: entre 2 y 4 respuestas, solo una correcta marcada con *, las incorrectas con -. Cambia de sitio la correcta.",
@@ -462,12 +453,11 @@ const RULE_OF = {
   multi:"Varias correctas: 4 respuestas, dos o tres marcadas con *.",
   match:"Relacionar: de 3 a 5 parejas, una por línea, con el signo = entre el concepto y su pareja, escritas en el orden correcto (la app las desordena).",
   order:"Ordenar: de 3 a 6 elementos escritos en el orden correcto (la app los desordena).",
-  type:"Escribir la respuesta: respuestas de una o dos palabras; añade con * otras formas válidas de escribirla (sin artículo, con sinónimo…).",
-  poll:"Encuesta: preguntas de opinión sin respuesta correcta; no cuentan para la nota."
+  type:"Escribir la respuesta: respuestas de una o dos palabras; añade con * otras formas válidas de escribirla (sin artículo, con sinónimo…)."
 };
 function askPrompt(a){
   const lang = a.lang||"castellano";
-  const types = ASK_TYPES.concat("poll").filter(t=>(a.types||ASK_TYPES).includes(t)); if(!types.length) types.push("quiz");
+  const types = ASK_TYPES.filter(t=>(a.types||ASK_TYPES).includes(t)); if(!types.length) types.push("quiz");
   const mix = types.length>1;
   return `Prepárame un cuestionario tipo Kahoot de ${a.n||10} preguntas en ${lang} sobre: ${a.tema||"[TEMA]"}.` +
     (a.materia?` Materia: ${a.materia}.`:"") + (a.curso?` Alumnos de ${a.curso}.`:"") +
@@ -482,14 +472,13 @@ Tiempo: 25
 
 ${types.map((t,i)=>`${i+1}. ${FORMAT_OF[t]}`).join("\n\n")}
 
-Reglas: ${types.map(t=>RULE_OF[t]).join(" ")} Respuestas cortas (máximo 75 caracteres). Si una pregunta necesita más tiempo, pon debajo de la pregunta una línea «Tiempo: 30». Mantén tal cual las palabras Título, Materia, Tema, Curso, Tiempo y Tipo (y relacionar, ordenar, escribir, encuesta) aunque el quiz esté en otro idioma.`;
+Reglas: ${types.map(t=>RULE_OF[t]).join(" ")} Respuestas cortas (máximo 75 caracteres). Si una pregunta necesita más tiempo, pon debajo de la pregunta una línea «Tiempo: 30». Mantén tal cual las palabras Título, Materia, Tema, Curso, Tiempo y Tipo (y relacionar, ordenar, escribir) aunque el quiz esté en otro idioma.`;
 }
 function typeFromWord(w){
   w = normText(w);
   if(/relacion|empare|unir|uneix|match|parell|pareja|conecta|connecta/.test(w)) return "match";
   if(/orden|ordre|order|secuencia|sequencia/.test(w)) return "order";
   if(/escri|corta|curta|short|write|teclea|abierta|oberta/.test(w)) return "type";
-  if(/encuesta|enquesta|poll|votac|opini|sondeo/.test(w)) return "poll";
   if(/verdad|vertader|true|fals|cert/.test(w)) return "tf";
   if(/varias|varies|diverses|multi|seleccion|seleccio/.test(w)) return "multi";
   if(/opcion|opcio|option|quiz|test|normal|una/.test(w)) return "quiz";
@@ -580,7 +569,7 @@ function viewImport(){
             <label class="field" style="flex:1"><span class="label">Preguntas</span><select id="ask-n" class="inp">${[5,10,15,20,25].map(n=>`<option ${+S.ask.n===n?"selected":""}>${n}</option>`).join("")}</select></label>
             <label class="field" style="flex:1"><span class="label">Idioma</span><select id="ask-lang" class="inp">${["castellano","catalán","inglés"].map(l=>`<option ${S.ask.lang===l?"selected":""}>${l}</option>`).join("")}</select></label>
           </div>
-          <div class="field"><span class="label">Tipos de pregunta</span><div class="row" style="gap:6px">${ASK_TYPES.concat("poll").map(t=>{ const on=(S.ask.types||ASK_TYPES).includes(t); return `<button class="btn small ${on?"primary":"ghost"}" data-action="asktype" data-v="${t}" aria-pressed="${on}">${QTYPES[t].icon} ${QTYPES[t].name}</button>`; }).join("")}</div></div>
+          <div class="field"><span class="label">Tipos de pregunta</span><div class="row" style="gap:6px">${ASK_TYPES.map(t=>{ const on=(S.ask.types||ASK_TYPES).includes(t); return `<button class="btn small ${on?"primary":"ghost"}" data-action="asktype" data-v="${t}" aria-pressed="${on}">${QTYPES[t].icon} ${QTYPES[t].name}</button>`; }).join("")}</div></div>
           <label class="field"><span class="label">Enlaces con la teoría o indicaciones (opcional)</span><textarea id="ask-extra" class="inp" rows="4" placeholder="Pega aquí enlaces o escribe qué quieres que entre">${esc(S.ask.extra)}</textarea></label>
           <button class="btn primary" data-action="askclaude" style="justify-content:center">Pedir a Claude</button>
           <button class="btn small ghost" data-action="copyprompt" style="align-self:flex-start">Copiar la petición</button>
@@ -595,7 +584,6 @@ function viewImport(){
             <li><b>🔗 Relacionar:</b> línea <code>Tipo: relacionar</code> y luego <code>- concepto = pareja</code>. Las imágenes se ponen después en el editor.</li>
             <li><b>🔢 Ordenar:</b> línea <code>Tipo: ordenar</code> y los elementos con <b>-</b> en el orden correcto.</li>
             <li><b>⌨️ Escribir la respuesta:</b> línea <code>Tipo: escribir</code> y las respuestas válidas con <b>*</b>.</li>
-            <li><b>📊 Encuesta:</b> línea <code>Tipo: encuesta</code> y las opciones con <b>-</b>. No cuenta para la nota.</li>
           </ul>
           <button class="btn small ghost" data-action="impexample" style="align-self:flex-start">Volver a poner el ejemplo</button>
         </div>
@@ -1148,7 +1136,7 @@ document.addEventListener("click", e=>{
         Music.stop(); S.draft=null; S.view="quizzes"; render(); toast("Quiz guardado"); if(settings.entrySrc===clean.id) save(); })).finally(()=>{ b.disabled=false; });
       break; }
     case "delquiz": if(b.dataset.confirm){ const qid=S.draft.id; run(FB.del("quizzes/"+qid).then(()=>{ quizzes = quizzes.filter(q=>q.id!==qid); S.draft=null; S.view="quizzes"; render(); }), "Quiz eliminado"); } else { b.dataset.confirm="1"; b.textContent="Pulsa otra vez para eliminar"; } break;
-    case "qadd": S.draft.questions.push(newQuestion()); render(); break;
+    case "qadd": { const t=b.dataset.v||"quiz"; const q=newQuestion(t); if(t==="type") q.time=30; S.draft.questions.push(q); render(); setTimeout(()=>{ const all=document.querySelectorAll(".qcard"); all[all.length-1]?.scrollIntoView({behavior:"smooth", block:"center"}); }, 30); break; }
     case "qdel": S.draft.questions.splice(+b.dataset.i,1); render(); break;
     case "qup": case "qdown": { const i=+b.dataset.i, j=a==="qup"?i-1:i+1; const qs=S.draft.questions; [qs[i],qs[j]]=[qs[j],qs[i]]; render(); break; }
     case "qimgdel": S.draft.questions[+b.dataset.i].img=null; render(); break;
