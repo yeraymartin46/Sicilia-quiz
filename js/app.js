@@ -177,7 +177,10 @@ function render(){
   const v = { grupos:viewGrupos, entrada:viewEntrada, quizzes:viewQuizzes, editor:viewEditor, importar:viewImport, notas:viewNotas, ajustes:viewAjustes, entrar:viewEntrar, misnotas:viewMisNotas }[S.view] || (S.role==="prof"?viewQuizzes:viewEntrar);
   app.innerHTML = v();
   if(S.view==="importar") updateImportPreview();
+  if(S.view==="entrar" && !G) focusIfMouse(S.pendingGame ? "#nick" : "#code");
 }
+// On computers (Chromebooks) put the cursor in the box straight away; on tablets this would pop up the keyboard, so skip it.
+function focusIfMouse(sel){ if(!matchMedia("(pointer:fine)").matches) return; const el=$(sel); if(el && document.activeElement!==el){ el.focus({preventScroll:true}); try{ const n=el.value.length; el.setSelectionRange(n,n); }catch(e){} } }
 function setRole(r){ S.role=r; S.view = r==="prof" ? "quizzes" : "entrar"; render(); }
 
 const SAMPLE_QUIZZES = [
@@ -1056,7 +1059,8 @@ function answerUI(q){
   if(t==="type") return `<div class="typebox"><input id="typein" class="typein" maxlength="60" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" enterkeyhint="send" placeholder="Escribe tu respuesta" aria-label="Tu respuesta"><button class="s-btn" data-action="send">Enviar</button></div>`;
   if(t==="multi") return `<p class="s-sub">Toca todas las que sean correctas y pulsa Enviar</p>
     <div class="answers">${q.answers.map((a,j)=>{ const on=s.set.includes(j); return a?`<button class="answer a${j} ${on?"sel":""}" data-action="mpick" data-j="${j}" aria-pressed="${on}"><span class="lt">${on?"✓":"ABCD"[j]}</span>${esc(a)}</button>`:""; }).join("")}</div>
-    <div class="center"><button class="s-btn" data-action="send" ${s.set.length?"":"disabled"}>Enviar</button></div>`;
+    <div class="center"><button class="s-btn" data-action="send" ${s.set.length?"":"disabled"}>Enviar</button></div>
+    <p class="keyhint">Con el teclado: A, B, C o D para marcar e Intro para enviar</p>`;
   if(t==="match"){ const done = s.pick.every(v=>v!=null);
     return `<p class="s-sub">${done?"¡Listo! Pulsa Enviar, o toca una pareja para cambiarla":"Toca el número marcado y después su pareja de la derecha"}</p>
     <div class="match-g play"><div class="mcol">${q.left.map((L,i)=>`<button class="mitem ${s.cur===i?"cur":""} ${s.pick[i]!=null?"done c"+i:""}" data-action="mleft" data-i="${i}"><span class="mn">${i+1}</span>${L.img?imgTag(L.img,'class="mimg" alt=""'):""}${L.t?`<span>${esc(L.t)}</span>`:""}</button>`).join("")}</div>
@@ -1066,7 +1070,8 @@ function answerUI(q){
     return `<p class="s-sub">${done?"¡Listo! Pulsa Enviar, o toca uno para quitarlo":"Toca los elementos en el orden correcto, empezando por el primero"}</p>
     <div class="ord play">${q.items.map((it,k)=>{ const p=s.seq.indexOf(k); return `<button class="oitem ${p>=0?"done":""}" data-action="opick" data-k="${k}"><span class="mn ${p>=0?"":"empty"}">${p>=0?p+1:""}</span><span>${esc(it)}</span></button>`; }).join("")}</div>
     <div class="center row" style="justify-content:center"><button class="s-btn ghost" data-action="oreset" ${s.seq.length?"":"disabled"}>Volver a empezar</button><button class="s-btn" data-action="send" ${done?"":"disabled"}>Enviar</button></div>`; }
-  return `<div class="answers">${q.answers.map((a,j)=>a?`<button class="answer a${j}" data-action="pick" data-j="${j}"><span class="lt">${LETTERS(t,j)}</span>${esc(a)}</button>`:"").join("")}</div>`;
+  return `<div class="answers">${q.answers.map((a,j)=>a?`<button class="answer a${j}" data-action="pick" data-j="${j}"><span class="lt">${LETTERS(t,j)}</span>${esc(a)}</button>`:"").join("")}</div>
+    <p class="keyhint">${t==="tf"?"Con el teclado: V = verdadero, F = falso":"Con el teclado: pulsa A, B, C o D"}</p>`;
 }
 function paintAnswerUI(){ const box=$("#ansbox"); if(box && G.sel) box.innerHTML = answerUI(curQ()); }
 function questionScreen(q, score){
@@ -1076,6 +1081,7 @@ function questionScreen(q, score){
     <h1 class="s-title">${esc(q.text)}</h1>
     ${q.img?imgTag(q.img, 'class="qimg" alt=""'):""}
     <div id="ansbox" class="stack" style="gap:12px">${answerUI(q)}</div>`);
+  if(qType(q)==="type") focusIfMouse("#typein");
 }
 function selTap(action, n){ // taps that build an answer before sending it
   const q = curQ(), s = G.sel; if(!q || !s) return;
@@ -1263,7 +1269,7 @@ document.addEventListener("click", e=>{
       qs.forEach(q=>{ delete q.code; q.questions.forEach(x=>x.img=null); });
       run(Promise.all(qs.map(saveQuiz)).then(()=>{ quizzes.push(...qs); render(); }), "Quizzes de ejemplo añadidos"); break; }
     case "csv": copyText(buildCSV(), "Copiado. Pégalo en Excel o Google Sheets"); break;
-    case "login": S.loginErr=""; run(FB.signIn()); break;
+    case "login": S.loginErr=""; FB.signIn().catch(e=>{ console.error(e); S.loginErr = e.message || String(e); render(); }); break;
     case "logout": run(FB.signOut()); break;
     case "join": {
       const c = ($("#code").value||"").replace(/\D/g,"");
@@ -1345,7 +1351,25 @@ document.addEventListener("change", e=>{
     else readImage(f, kind==="bg"?1200:kind==="mascot"?500:kind==="pimg"?360:700, apply);
   }
 });
+// Keyboard answers (Chromebooks): 1-4 or A-D pick an option, V/F for true/false, numbers build matching/ordering, Enter sends.
+function answerKey(e){
+  if(!G || !G.sel || !$("#ansbox") || e.ctrlKey || e.metaKey || e.altKey || e.repeat) return false;
+  if(!((G.mode==="solo" && G.phase==="q") || (G.mode==="player" && G.phase==="question" && G.my[G.qi]==null))) return false;
+  const q = curQ(), t = qType(q), k = e.key.toLowerCase(); if(t==="type") return false;
+  let n = /^[1-9]$/.test(k) ? +k-1 : -1;
+  if(n<0 && /^[a-d]$/.test(k) && (t==="quiz" || t==="multi" || t==="poll")) n = "abcd".indexOf(k);
+  if(n<0 && t==="tf" && (k==="v" || k==="f")) n = k==="v" ? 0 : 1;
+  if(k==="enter"){ if(t==="multi" || t==="match" || t==="order"){ sendAnswer(); return true; } return false; }
+  if(k==="backspace" && t==="order" && G.sel.seq.length){ G.sel.seq.pop(); paintAnswerUI(); return true; }
+  if(n<0) return false;
+  if(t==="quiz" || t==="tf" || t==="poll"){ const b = $(`[data-action="pick"][data-j="${n}"]`); if(b){ b.click(); return true; } return false; }
+  if(t==="multi"){ if(q.answers[n]){ selTap("mpick", n); return true; } return false; }
+  if(t==="order"){ if(n<q.items.length){ selTap("opick", n); return true; } return false; }
+  if(t==="match"){ if(n<q.left.length){ selTap("mleft", n); return true; } return false; }
+  return false;
+}
 document.addEventListener("keydown", e=>{
+  if(!/^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName) && answerKey(e)){ e.preventDefault(); return; }
   if(e.key==="Enter" && e.target.id==="nick"){ $('[data-action="play"]').click(); }
   if(e.key==="Enter" && e.target.id==="newgroup"){ $('[data-action="addgroup"]').click(); }
   if(e.key==="Enter" && e.target.id==="newtema"){ $('[data-action="addtema"]').click(); }
