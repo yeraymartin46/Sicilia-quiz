@@ -727,6 +727,7 @@ function viewNotas(){
 const temasOf = g => (settings.org[g] ||= []);
 function placesOf(qid){ const out=[]; settings.groups.forEach(g=>(settings.org[g]||[]).forEach(t=>{ if(t.quizzes.includes(qid)) out.push([g,t.name]); })); return out; }
 const cleanName = v => String(v||"").trim().replace(/\s+/g," ");
+const matOf = m => cleanName(m) || "Sin materia";
 function viewGrupos(){
   const used = g => records.filter(r=>r.grupo===g);
   const qById = id => quizzes.find(q=>q.id===id);
@@ -735,18 +736,28 @@ function viewGrupos(){
     const inTemas = new Set(temas.flatMap(t=>t.quizzes.filter(qById)));
     const played = [...new Set(used(g).map(r=>r.quizId))].filter(id=>qById(id) && !inTemas.has(id)); // played with this group but not in any tema yet
     const nQ = inTemas.size + played.length;
-    const peek = (temas.some(t=>t.quizzes.some(qById)) || played.length) ? `<div class="g-peek">${temas.filter(t=>t.quizzes.some(qById)).map(t=>`<div><span class="tema-name">📁 ${esc(t.name)}:</span> ${t.quizzes.map(qById).filter(Boolean).map(q=>esc(q.title)).join(" · ")}</div>`).join("")}
-        ${played.length?`<div><span class="tema-name">🕑 Jugados (sin tema):</span> ${played.map(id=>esc(qById(id).title)).join(" · ")}</div>`:""}</div>` : `<div class="g-peek muted">Todavía no tiene quizzes.</div>`;
+    // Grupo > Materia > Tema: cada tema va en la materia de sus quizzes (la más repetida)
+    const NOM = "Sin materia todavía";
+    const temaMat = t => { const c={}; t.quizzes.map(qById).filter(Boolean).forEach(q=>{ const m=matOf(q.materia); c[m]=(c[m]||0)+1; });
+      return Object.keys(c).sort((a,b)=>c[b]-c[a])[0] || NOM; };
+    const mats = {}; const M = m => (mats[m] ||= {temas:[], played:[]});
+    temas.forEach(t=>M(temaMat(t)).temas.push(t));
+    played.forEach(id=>M(matOf(qById(id).materia)).played.push(id));
+    used(g).forEach(r=>M(matOf(r.materia)));
+    const matNames = Object.keys(mats).sort((a,b)=>a===NOM?1:b===NOM?-1:a.localeCompare(b));
+    const peek = nQ ? `<div class="g-peek">${matNames.map(m=>{ const parts = mats[m].temas.filter(t=>t.quizzes.some(qById)).map(t=>`<i>${esc(t.name)}:</i> ${t.quizzes.map(qById).filter(Boolean).map(q=>esc(q.title)).join(" · ")}`);
+          if(mats[m].played.length) parts.push(`<i>sin tema:</i> ${mats[m].played.map(id=>esc(qById(id).title)).join(" · ")}`);
+          return parts.length ? `<div><span class="tema-name">📚 ${esc(m)}</span> — ${parts.join(" ; ")}</div>` : ""; }).join("")}</div>` : `<div class="g-peek muted">Todavía no tiene quizzes.</div>`;
     const head = `<button class="g-head" data-action="gopen" data-v="${esc(g)}" aria-expanded="${open}">
         <span class="g-arrow" aria-hidden="true">${open?"▾":"▸"}</span><b class="g-name">${esc(g)}</b>
         <span class="muted g-count">${temas.length} ${temas.length===1?"tema":"temas"} · ${nQ} ${nQ===1?"quiz":"quizzes"} · ${st.partidas} ${st.partidas===1?"partida":"partidas"}</span>
         <span class="spacer"></span>${st.media!=null?gradeAvgHTML(st.media):""}</button>`;
     if(!open) return `<div class="gbox">${head}${peek}</div>`;
-    const playedBox = played.length ? `<div class="tema"><div class="tema-h"><span class="tema-name">🕑 Jugados con este grupo, sin tema</span></div>
+    const playedBox = played => !played.length ? "" : `<div class="tema"><div class="tema-h"><span class="tema-name">🕑 Jugados con este grupo, sin tema</span></div>
         <p class="hint" style="margin:4px 0">Estos quizzes ya los has jugado con ${esc(g)}. Puedes meterlos en un tema con el desplegable.</p>
         <ul class="tema-q">${played.map(qById).map(q=>`<li><span class="tq-title"><b>${esc(q.title)}</b> <span class="muted" style="font-size:.82rem">· ${q.questions.length} preguntas</span></span>
           <button class="btn small primary" data-action="hostg" data-id="${q.id}" data-v="${esc(g)}">▶ Lanzar</button>
-          ${temas.length?`<select class="inp" style="width:auto" data-moveq="${q.id}" data-v="${esc(g)}" aria-label="Meter ${esc(q.title)} en un tema"><option value="">Meter en un tema…</option>${temas.map(t=>`<option value="${t.id}">${esc(t.name)}</option>`).join("")}</select>`:""}</li>`).join("")}</ul></div>` : "";
+          ${temas.length?`<select class="inp" style="width:auto" data-moveq="${q.id}" data-v="${esc(g)}" aria-label="Meter ${esc(q.title)} en un tema"><option value="">Meter en un tema…</option>${temas.map(t=>`<option value="${t.id}">${esc(t.name)}</option>`).join("")}</select>`:""}</li>`).join("")}</ul></div>`;
     const delBox = S.delG===g ? `<div class="g-del"><b>¿Eliminar el grupo «${esc(g)}»?</b>
         <p class="hint">Se borran también sus temas. Tus quizzes <b>no</b> se borran: siguen en «Mis quizzes».</p>
         <div class="row">${st.partidas
@@ -756,7 +767,7 @@ function viewGrupos(){
           <button class="btn ghost" data-action="canceldelgroup">Cancelar</button></div>
         ${st.partidas?`<p class="hint">Si conservas las notas, seguirás viéndolas en la pestaña Notas y tus alumnos también. Si las borras, desaparecen para todos y no se pueden recuperar.</p>`:""}</div>` : "";
     const renBox = S.renaming===g ? `<div class="row"><input id="rengroup" class="inp" style="flex:1;min-width:160px" maxlength="30" value="${esc(g)}" aria-label="Nuevo nombre del grupo"><button class="btn primary" data-action="dorename">Guardar</button><button class="btn ghost" data-action="cancelrename">Cancelar</button></div>` : "";
-    const temaBox = (t, ti) => {
+    const temaBox = t => { const ti = temas.indexOf(t);
       const list = t.quizzes.map(qById).filter(Boolean), free = quizzes.filter(q=>!t.quizzes.includes(q.id));
       const ren = S.renT===t.id;
       return `<div class="tema">
@@ -781,19 +792,25 @@ function viewGrupos(){
         <div class="row" style="gap:8px">
           <input id="newtema" class="inp" style="flex:1;min-width:180px" maxlength="40" placeholder="Nuevo tema, p. ej. Fracciones">
           <button class="btn primary" data-action="addtema" data-v="${esc(g)}">+ Añadir tema</button></div>
-        ${playedBox}
-        ${temas.length?temas.map(temaBox).join(""):`<p class="hint">Crea un tema (por ejemplo «Fracciones») y después añádele sus quizzes. Así lo tendrás todo ordenado y podrás lanzar las partidas desde aquí.</p>`}
+        ${matNames.length?matNames.map(m=>{ const recs=used(g).filter(r=>matOf(r.materia)===m), ms=groupStats(recs);
+            const nq = new Set([...mats[m].temas.flatMap(t=>t.quizzes.filter(qById)), ...mats[m].played]).size;
+            return `<section class="mat"><div class="mat-h"><h3>📚 ${esc(m)}</h3><span class="muted g-count">${nq} ${nq===1?"quiz":"quizzes"} · ${ms.partidas} ${ms.partidas===1?"partida":"partidas"}</span>
+                <span class="spacer"></span>${ms.media!=null?`<span class="muted" style="font-size:.8rem">media</span>${gradeAvgHTML(ms.media)}`:""}</div>
+              ${ms.partidas?`<div class="row" style="gap:6px"><button class="btn small" data-action="xlsmat" data-v="${esc(g)}" data-m="${esc(m)}">📥 Hoja de cálculo de ${esc(m)}</button>
+                <button class="btn small ghost" data-action="seemat" data-v="${esc(g)}" data-m="${esc(m)}">📊 Ver notas</button></div>`:""}
+              ${playedBox(mats[m].played)}${mats[m].temas.map(temaBox).join("")}</section>`; }).join("")
+          :`<p class="hint">Crea un tema (por ejemplo «Fracciones») y después añádele sus quizzes. Los temas se colocan solos dentro de la materia de sus quizzes.</p>`}
         ${renBox}${delBox}
         <div class="row g-foot">
           ${st.partidas?`<button class="btn small" data-action="seegroup" data-v="${esc(g)}">📊 Ver notas del grupo</button>
-            <button class="btn small" data-action="xlsgroup" data-v="${esc(g)}">📥 Hoja de cálculo de notas</button>`:""}
+            <button class="btn small" data-action="xlsgroup" data-v="${esc(g)}">📥 Hoja de cálculo de todo el grupo</button>`:""}
           <span class="spacer"></span>
           <button class="btn small ghost" data-action="rengroup" data-v="${esc(g)}">Renombrar grupo</button>
           <button class="btn small ghost danger" data-action="delgroup" data-v="${esc(g)}">🗑 Eliminar grupo</button></div>
       </div></div>`;
   };
   return `<div class="stack" style="max-width:860px">
-    <div><h1>Grupos</h1><p class="muted">Toca un grupo para abrirlo. Dentro puedes crear temas y meter en cada tema sus quizzes. Al lanzar un quiz desde aquí, la partida se guarda en ese grupo.</p></div>
+    <div><h1>Grupos</h1><p class="muted">Toca un grupo para abrirlo. Dentro verás sus materias, y en cada materia sus temas y quizzes (la materia sale sola de cada quiz). Al lanzar un quiz desde aquí, la partida se guarda en ese grupo.</p></div>
     <div class="panel row"><input id="newgroup" class="inp" style="flex:1;min-width:180px" maxlength="30" placeholder="Nombre del grupo, p. ej. 1r ESO D"><button class="btn primary" data-action="addgroup">Añadir grupo</button></div>
     ${settings.groups.length?settings.groups.map(groupBox).join(""):`<div class="panel center muted">No tienes grupos. Añade el primero arriba.</div>`}
     <p class="hint">Si te equivocaste de grupo al lanzar una partida, puedes cambiarlo desde Notas, dentro de esa partida.</p>
@@ -802,8 +819,8 @@ function viewGrupos(){
 // Hoja de cálculo de un grupo: una fila por alumno, una columna por partida (nota 1-4) y la media final
 function loadXLSX(){ return window.XLSX ? Promise.resolve(window.XLSX) : new Promise((res, rej)=>{ const sc=document.createElement("script");
   sc.src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"; sc.onload=()=>res(window.XLSX); sc.onerror=()=>rej(new Error("no se pudo cargar el generador de hojas de cálculo. Revisa la conexión.")); document.head.appendChild(sc); }); }
-async function groupSheet(g){
-  const recs = records.filter(r=>r.grupo===g).sort((a,b)=>a.date.localeCompare(b.date));
+async function groupSheet(g, m){
+  const recs = records.filter(r=>r.grupo===g && (!m || matOf(r.materia)===m)).sort((a,b)=>a.date.localeCompare(b.date));
   if(!recs.length){ toast("Este grupo todavía no tiene partidas"); return; }
   const XLSX = await loadXLSX();
   const dd = iso => { const d=new Date(iso); return `${d.getDate()}/${d.getMonth()+1}`; };
@@ -815,12 +832,12 @@ async function groupSheet(g){
     return [s.name, s.email, ...recs.map((r,ci)=>s.g[ci] ?? ""), gs.length, Math.round(gs.reduce((a,b)=>a+b,0)/gs.length*100)/100]; });
   const avg = col => { const v=rows.map(r=>r[col]).filter(x=>x!==""); return v.length ? Math.round(v.reduce((a,b)=>a+b,0)/v.length*100)/100 : ""; };
   const foot = ["Media del grupo","", ...recs.map((r,ci)=>avg(2+ci)), "", avg(head.length-1)];
-  const info = [[`Notas del grupo ${g}`],[`Escala: 1 NA · 2 AS · 3 AN · 4 AE. Vacío = no jugó esa partida. La media final solo cuenta las partidas jugadas.`],[]];
+  const info = [[m ? `Notas de ${m} · grupo ${g}` : `Notas del grupo ${g}`],[`Escala: 1 NA · 2 AS · 3 AN · 4 AE. Vacío = no jugó esa partida. La media final solo cuenta las partidas jugadas.`],[]];
   const ws = XLSX.utils.aoa_to_sheet([...info, head, ...rows, [], foot]);
   ws["!cols"] = head.map((h,i)=>({wch: i===0?26 : i===1?30 : Math.min(28, Math.max(10, h.length))}));
   const wb = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb, ws, "Notas");
   const day = new Date().toISOString().slice(0,10);
-  XLSX.writeFile(wb, `Notas ${g.replace(/[\\/:*?"<>|]/g,"-")} ${day}.xlsx`);
+  XLSX.writeFile(wb, `Notas ${m ? m.replace(/[\\/:*?"<>|]/g,"-")+" " : ""}${g.replace(/[\\/:*?"<>|]/g,"-")} ${day}.xlsx`);
 }
 function buildCSV(){
   const rows = [["Fecha","Grupo","Materia","Tema","Quiz","Alumno","Correo","Aciertos","Preguntas","Nota (1-4)"]];
@@ -1330,6 +1347,8 @@ document.addEventListener("click", e=>{
       if(!t) break; if(t.quizzes.includes(qid)){ toast("Ya está en ese tema"); break; }
       t.quizzes.push(qid); save(); render(); toast(`Añadido a ${g} › ${t.name}`); break; }
     case "xlsgroup": run(groupSheet(b.dataset.v)); break;
+    case "xlsmat": run(groupSheet(b.dataset.v, b.dataset.m)); break;
+    case "seemat": S.view="notas"; S.notasTab="grupo"; S.filt={materia:(records.find(r=>r.grupo===b.dataset.v && matOf(r.materia)===b.dataset.m)||{}).materia||"", tema:"", grupo:b.dataset.v}; render(); window.scrollTo(0,0); break;
     case "qview": S.qview=b.dataset.v; try{ localStorage.setItem("qview", S.qview); }catch(e){} render(); break;
     case "hostg": settings.lastGroup=b.dataset.v; run(hostStart(findQ())); break;
     case "rengroup": S.renaming=b.dataset.v; S.delG=null; render(); setTimeout(()=>$("#rengroup")?.focus(),30); break;
