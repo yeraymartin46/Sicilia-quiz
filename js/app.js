@@ -687,12 +687,21 @@ function viewGrupos(){
   const qById = id => quizzes.find(q=>q.id===id);
   const groupBox = g => {
     const st = groupStats(used(g)), temas = temasOf(g), open = S.openG===g;
-    const nQ = new Set(temas.flatMap(t=>t.quizzes.filter(qById))).size;
+    const inTemas = new Set(temas.flatMap(t=>t.quizzes.filter(qById)));
+    const played = [...new Set(used(g).map(r=>r.quizId))].filter(id=>qById(id) && !inTemas.has(id)); // played with this group but not in any tema yet
+    const nQ = inTemas.size + played.length;
+    const peek = (temas.some(t=>t.quizzes.some(qById)) || played.length) ? `<div class="g-peek">${temas.filter(t=>t.quizzes.some(qById)).map(t=>`<div><span class="tema-name">📁 ${esc(t.name)}:</span> ${t.quizzes.map(qById).filter(Boolean).map(q=>esc(q.title)).join(" · ")}</div>`).join("")}
+        ${played.length?`<div><span class="tema-name">🕑 Jugados (sin tema):</span> ${played.map(id=>esc(qById(id).title)).join(" · ")}</div>`:""}</div>` : `<div class="g-peek muted">Todavía no tiene quizzes.</div>`;
     const head = `<button class="g-head" data-action="gopen" data-v="${esc(g)}" aria-expanded="${open}">
         <span class="g-arrow" aria-hidden="true">${open?"▾":"▸"}</span><b class="g-name">${esc(g)}</b>
         <span class="muted g-count">${temas.length} ${temas.length===1?"tema":"temas"} · ${nQ} ${nQ===1?"quiz":"quizzes"} · ${st.partidas} ${st.partidas===1?"partida":"partidas"}</span>
         <span class="spacer"></span>${st.media!=null?gradeAvgHTML(st.media):""}</button>`;
-    if(!open) return `<div class="gbox">${head}</div>`;
+    if(!open) return `<div class="gbox">${head}${peek}</div>`;
+    const playedBox = played.length ? `<div class="tema"><div class="tema-h"><span class="tema-name">🕑 Jugados con este grupo, sin tema</span></div>
+        <p class="hint" style="margin:4px 0">Estos quizzes ya los has jugado con ${esc(g)}. Puedes meterlos en un tema con el desplegable.</p>
+        <ul class="tema-q">${played.map(qById).map(q=>`<li><span class="tq-title"><b>${esc(q.title)}</b> <span class="muted" style="font-size:.82rem">· ${q.questions.length} preguntas</span></span>
+          <button class="btn small primary" data-action="hostg" data-id="${q.id}" data-v="${esc(g)}">▶ Lanzar</button>
+          ${temas.length?`<select class="inp" style="width:auto" data-moveq="${q.id}" data-v="${esc(g)}" aria-label="Meter ${esc(q.title)} en un tema"><option value="">Meter en un tema…</option>${temas.map(t=>`<option value="${t.id}">${esc(t.name)}</option>`).join("")}</select>`:""}</li>`).join("")}</ul></div>` : "";
     const delBox = S.delG===g ? `<div class="g-del"><b>¿Eliminar el grupo «${esc(g)}»?</b>
         <p class="hint">Se borran también sus temas. Tus quizzes <b>no</b> se borran: siguen en «Mis quizzes».</p>
         <div class="row">${st.partidas
@@ -727,6 +736,7 @@ function viewGrupos(){
         <div class="row" style="gap:8px">
           <input id="newtema" class="inp" style="flex:1;min-width:180px" maxlength="40" placeholder="Nuevo tema, p. ej. Fracciones">
           <button class="btn primary" data-action="addtema" data-v="${esc(g)}">+ Añadir tema</button></div>
+        ${playedBox}
         ${temas.length?temas.map(temaBox).join(""):`<p class="hint">Crea un tema (por ejemplo «Fracciones») y después añádele sus quizzes. Así lo tendrás todo ordenado y podrás lanzar las partidas desde aquí.</p>`}
         ${renBox}${delBox}
         <div class="row g-foot">
@@ -1307,6 +1317,8 @@ document.addEventListener("input", e=>{
   if(t.id==="code"){ t.value=t.value.replace(/\D/g,"").slice(0,6); }
 });
 document.addEventListener("change", e=>{
+  if(e.target.dataset.moveq && e.target.value){ const t=temasOf(e.target.dataset.v).find(x=>x.id===e.target.value);
+    if(t && !t.quizzes.includes(e.target.dataset.moveq)){ t.quizzes.push(e.target.dataset.moveq); save(); render(); toast("Quiz añadido a «"+t.name+"»"); } return; }
   if(e.target.dataset.addq!==undefined && e.target.value){ const t=temasOf(e.target.dataset.v).find(x=>x.id===e.target.dataset.t);
     if(t && !t.quizzes.includes(e.target.value)){ t.quizzes.push(e.target.value); save(); render(); toast("Quiz añadido al tema"); } return; }
   const t = e.target;
