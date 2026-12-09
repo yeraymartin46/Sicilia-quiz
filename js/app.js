@@ -11,11 +11,66 @@ function gradeOf(correct, total){
 function gradeHTML(g){ return `<span class="grade g${g}" title="${GRADE_NAME[g]}"><b>${g}</b><small>${GRADE_LABEL[g]}</small></span>`; }
 function gradeAvgHTML(v){ const g=Math.round(v); return `<span class="grade g${Math.min(4,Math.max(1,g))}"><b>${v.toFixed(1).replace(".",",")}</b></span>`; }
 
+/* ---------- question types ---------- */
+// Old quizzes have no "type": they are 4-option questions.
+const QTYPES = {
+  quiz:{name:"4 opciones", icon:"🔷"},
+  tf:{name:"Verdadero o falso", icon:"✅"},
+  multi:{name:"Varias correctas", icon:"☑️"},
+  match:{name:"Relacionar", icon:"🔗"},
+  order:{name:"Ordenar", icon:"🔢"},
+  type:{name:"Escribir la respuesta", icon:"⌨️"},
+  poll:{name:"Encuesta (sin nota)", icon:"📊"}
+};
+const LIMITS = {quiz:4, tf:2, multi:4, poll:4, match:5, order:6, type:5};
+const qType = q => (q && QTYPES[q.type]) ? q.type : "quiz";
+const isGraded = q => qType(q)!=="poll";
+const gradedCount = qs => qs.filter(isGraded).length;
+function normText(s){ return String(s||"").toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g,"").replace(/[^a-z0-9 ]/g,"").replace(/\s+/g," ").trim(); }
+function shuffled(n){ // a random order that is never the original one (when there is more than one item)
+  const p=[...Array(n).keys()];
+  for(let t=0;t<10;t++){ for(let i=n-1;i>0;i--){ const j=Math.floor(Math.random()*(i+1)); [p[i],p[j]]=[p[j],p[i]]; } if(n<2 || p.some((v,i)=>v!==i)) break; }
+  return p;
+}
+function invert(perm){ const s=[]; perm.forEach((orig,k)=>{ s[orig]=k; }); return s; }
+// Splits a quiz into what students may see (pub) and the answer keys (keys), shuffling matching and ordering items.
+function buildPlay(quiz){
+  const pub=[], keys=[];
+  quiz.questions.forEach(q=>{ const t=qType(q), base={type:t, text:q.text, time:q.time||20, img:q.img||null};
+    if(t==="match"){ const perm=shuffled(q.pairs.length); pub.push({...base, left:q.pairs.map(p=>({t:p.l||"", img:p.img||null})), right:perm.map(i=>q.pairs[i].r)}); keys.push({seq:invert(perm)}); }
+    else if(t==="order"){ const perm=shuffled(q.items.length); pub.push({...base, items:perm.map(i=>q.items[i])}); keys.push({seq:invert(perm)}); }
+    else if(t==="type"){ pub.push(base); keys.push({accept:q.accept}); }
+    else if(t==="multi"){ pub.push({...base, answers:q.answers}); keys.push({mask:(q.corrects||[]).reduce((m,j)=>m|(1<<j),0)}); }
+    else if(t==="poll"){ pub.push({...base, answers:q.answers}); keys.push({}); }
+    else { pub.push({...base, answers:q.answers}); keys.push({correct:q.correct||0}); }
+  });
+  return {pub, keys};
+}
+function isRight(t, key, a){
+  if(!a || a.timeout || !key || t==="poll") return false;
+  if(t==="multi") return a.choice===key.mask;
+  if(t==="match" || t==="order") return Array.isArray(a.val) && Array.isArray(key.seq) && a.val.length===key.seq.length && a.val.every((v,i)=>v===key.seq[i]);
+  if(t==="type") return !!normText(a.text) && (key.accept||[]).some(x=>normText(x)===normText(a.text));
+  return a.choice===key.correct;
+}
+// The right answer, as HTML, for the feedback screens
+function rightHTML(q, key){
+  const t=qType(q);
+  if(t==="multi") return q.answers.filter((a,j)=>key.mask&(1<<j)).map(esc).join(" · ");
+  if(t==="match") return q.left.map((L,i)=>`${esc(L.t||"Imagen "+(i+1))} → ${esc(q.right[key.seq[i]])}`).join("<br>");
+  if(t==="order") return key.seq.map(k=>esc(q.items[k])).join(" → ");
+  if(t==="type") return (key.accept||[]).map(esc).join(" / ");
+  if(t==="poll") return "";
+  return esc(q.answers[key.correct]);
+}
+const typePill = q => `<span class="qtype">${QTYPES[qType(q)].icon} ${QTYPES[qType(q)].name}</span>`;
+const LETTERS = (t,j) => t==="tf" ? ["✔","✖"][j] : "ABCD"[j];
+
 /* ---------- state & data ---------- */
 let FB = null;              // Firebase helpers (from fb.js)
 let quizzes = [];           // teacher's quizzes
 let records = [];           // grouped results
-const S = { view:"", draft:null, user:null, isTeacher:false, role:"alu", notasTab:"grupo", filt:{materia:"",tema:"",grupo:""}, importText:null, joinErr:"", bandsN:10, loading:true, prefill:"", game:null, ask:{tema:"",materia:"",curso:"",n:"10",lang:"castellano",extra:""} };
+const S = { view:"", draft:null, user:null, isTeacher:false, role:"alu", notasTab:"grupo", filt:{materia:"",tema:"",grupo:""}, importText:null, joinErr:"", bandsN:10, loading:true, prefill:"", game:null, ask:{tema:"",materia:"",curso:"",n:"10",lang:"castellano",extra:"",types:["quiz","tf","multi","match","order","type"]} };
 const PROF_TABS = [["quizzes","Mis quizzes"],["importar","Crear con IA / importar"],["notas","Notas"],["grupos","Grupos"],["entrada","Pantalla de entrada"],["ajustes","Escala de notas"]];
 const ALU_TABS = [["entrar","Entrar en partida"],["misnotas","Mis notas"]];
 const ts = v => v && v.toDate ? v.toDate().toISOString() : (typeof v === "string" ? v : new Date().toISOString());
@@ -179,13 +234,60 @@ function viewQuizzes(){
 }
 
 /* ---------- teacher: editor ---------- */
-function newQuestion(){ return {text:"", answers:["","","",""], correct:0, time:20, img:null}; }
+function newQuestion(type="quiz"){ return fillQ({type, text:"", answers:["","","",""], correct:0, time:20, img:null}); }
+// Makes sure a question being edited has every box its type needs (keeps what was already written)
+function fillQ(d){
+  const t = d.type = qType(d);
+  d.answers = [...(d.answers||[])]; d.corrects = [...(d.corrects||[])]; d.pairs = (d.pairs||[]).map(p=>({l:p.l||"", r:p.r||"", img:p.img||null}));
+  d.items = [...(d.items||[])]; d.accept = [...(d.accept||[])]; if(typeof d.correct!=="number") d.correct = 0;
+  const isTF = a => a.length>=2 && TF_WORDS.true.includes(normText(a[0])) && TF_WORDS.false.includes(normText(a[1]));
+  if(t==="tf"){ if(!isTF(d.answers)) d.answers = ["Verdadero","Falso"]; d.answers = d.answers.slice(0,2); if(d.correct>1) d.correct = 0; }
+  else { if(isTF(d.answers) && d.answers.filter(Boolean).length===2) d.answers = ["",""]; while(d.answers.length<4) d.answers.push(""); }
+  if(t==="match") while(d.pairs.length<3) d.pairs.push({l:"", r:"", img:null});
+  if(t==="order") while(d.items.length<4) d.items.push("");
+  if(t==="type" && !d.accept.length) d.accept.push("");
+  return d;
+}
+const TF_WORDS = {true:["verdadero","vertader","cert","true","v","si","verdad"], false:["falso","fals","false","f","no","mentira"]};
+function editorBody(q, i){
+  const t = qType(q);
+  if(t==="match") return `<p class="hint">Escribe cada concepto con su pareja (en el mismo orden: el juego los desordena). A la izquierda puedes poner una imagen en lugar de texto, o las dos cosas.</p>
+    <div class="stack" style="gap:8px">${q.pairs.map((p,k)=>`<div class="pair-in">
+      ${p.img?`<span class="pimg">${imgTag(p.img,'alt=""')}<button class="btn small ghost danger" data-action="pimgdel" data-i="${i}" data-k="${k}" aria-label="Quitar imagen">✕</button></span>`:`<label class="btn small" title="Poner una imagen">🖼️<input type="file" accept="image/*" hidden data-upload="pimg" data-i="${i}" data-k="${k}"></label>`}
+      <input class="inp" type="text" value="${esc(p.l)}" data-bind="questions.${i}.pairs.${k}.l" placeholder="${p.img?"Texto (opcional)":"Concepto"}">
+      <span class="eq">=</span>
+      <input class="inp" type="text" value="${esc(p.r)}" data-bind="questions.${i}.pairs.${k}.r" placeholder="Su pareja">
+      <button class="btn small ghost danger" data-action="pairdel" data-i="${i}" data-k="${k}" ${q.pairs.length<=2?"disabled":""} aria-label="Quitar pareja">✕</button></div>`).join("")}</div>
+    ${q.pairs.length<LIMITS.match?`<button class="btn small" data-action="pairadd" data-i="${i}" style="align-self:flex-start">+ Añadir pareja</button>`:""}`;
+  if(t==="order") return `<p class="hint">Escribe los elementos <b>en el orden correcto</b>. En el juego aparecerán desordenados.</p>
+    <div class="stack" style="gap:8px">${q.items.map((it,k)=>`<div class="pair-in"><span class="qnum" style="width:26px;height:26px;font-size:.85rem">${k+1}</span>
+      <input class="inp" type="text" value="${esc(it)}" data-bind="questions.${i}.items.${k}" placeholder="${k<2?"Elemento":"Opcional"}">
+      <button class="btn small ghost" data-action="itemup" data-i="${i}" data-k="${k}" ${k===0?"disabled":""} aria-label="Subir">↑</button>
+      <button class="btn small ghost" data-action="itemdown" data-i="${i}" data-k="${k}" ${k===q.items.length-1?"disabled":""} aria-label="Bajar">↓</button>
+      <button class="btn small ghost danger" data-action="itemdel" data-i="${i}" data-k="${k}" ${q.items.length<=2?"disabled":""} aria-label="Quitar">✕</button></div>`).join("")}</div>
+    ${q.items.length<LIMITS.order?`<button class="btn small" data-action="itemadd" data-i="${i}" style="align-self:flex-start">+ Añadir elemento</button>`:""}`;
+  if(t==="type") return `<p class="hint">Respuestas que se dan por buenas. No importan las mayúsculas, los acentos ni los signos de puntuación.</p>
+    <div class="stack" style="gap:8px">${q.accept.map((a,k)=>`<div class="pair-in"><span class="okmsg">✓</span>
+      <input class="inp" type="text" value="${esc(a)}" data-bind="questions.${i}.accept.${k}" placeholder="${k?"Otra forma válida (opcional)":"Respuesta correcta"}">
+      <button class="btn small ghost danger" data-action="accdel" data-i="${i}" data-k="${k}" ${q.accept.length<=1?"disabled":""} aria-label="Quitar">✕</button></div>`).join("")}</div>
+    ${q.accept.length<LIMITS.type?`<button class="btn small" data-action="accadd" data-i="${i}" style="align-self:flex-start">+ Otra forma válida</button>`:""}`;
+  const mark = j => t==="poll" ? "" : t==="multi"
+    ? `<label><input type="checkbox" ${q.corrects.includes(j)?"checked":""} data-action="mcorrect" data-i="${i}" data-j="${j}">Correcta</label>`
+    : `<label><input type="radio" name="c${i}" ${q.correct===j?"checked":""} data-action="correct" data-i="${i}" data-j="${j}">Correcta</label>`;
+  const ok = j => t==="multi" ? q.corrects.includes(j) : t!=="poll" && q.correct===j;
+  return `${t==="multi"?`<p class="hint">Marca todas las respuestas correctas. Solo cuenta como acierto si el alumno las marca todas y ninguna incorrecta.</p>`:t==="poll"?`<p class="hint">Encuesta de opinión: no hay respuesta correcta y no cuenta para la nota.</p>`:""}
+    <div class="ans-grid">${q.answers.map((a,j)=>`
+    <div class="ans-in ${ok(j)?"ok":""}"><span class="let">${LETTERS(t,j)}</span>
+      <input type="text" value="${esc(a)}" data-bind="questions.${i}.answers.${j}" placeholder="${j<2?"Respuesta":"Opcional"}">
+      ${mark(j)}</div>`).join("")}</div>`;
+}
 function viewEditor(){
   const d = S.draft;
   const qs = d.questions.map((q,i)=>`
     <div class="qcard">
       <div class="qhead"><span class="qnum">${i+1}</span>
-        <select class="inp" style="width:auto" data-bind="questions.${i}.time" data-num="1" aria-label="Tiempo">${[10,15,20,25,30,45,60].map(t=>`<option value="${t}" ${q.time==t?"selected":""}>${t} s</option>`).join("")}</select>
+        <select class="inp" style="width:auto" data-qtype="${i}" aria-label="Tipo de pregunta">${Object.entries(QTYPES).map(([k,v])=>`<option value="${k}" ${qType(q)===k?"selected":""}>${v.icon} ${v.name}</option>`).join("")}</select>
+        <select class="inp" style="width:auto" data-bind="questions.${i}.time" data-num="1" aria-label="Tiempo">${[10,15,20,25,30,45,60,90,120].map(t=>`<option value="${t}" ${q.time==t?"selected":""}>${t} s</option>`).join("")}</select>
         <label class="btn small">Imagen<input type="file" accept="image/*" hidden data-upload="qimg" data-i="${i}"></label>
         <span class="spacer"></span>
         <button class="btn small ghost" data-action="qup" data-i="${i}" ${i===0?"disabled":""} aria-label="Subir">↑</button>
@@ -193,10 +295,7 @@ function viewEditor(){
         <button class="btn small ghost danger" data-action="qdel" data-i="${i}">Eliminar</button></div>
       <textarea class="inp" rows="2" data-bind="questions.${i}.text" placeholder="Escribe la pregunta" style="border:1px solid var(--line);border-radius:9px;padding:9px 11px;background:var(--surface)">${esc(q.text)}</textarea>
       ${q.img?`<div class="row">${imgTag(q.img, 'class="thumb" alt=""')}<button class="btn small ghost danger" data-action="qimgdel" data-i="${i}">Quitar imagen</button></div>`:""}
-      <div class="ans-grid">${q.answers.map((a,j)=>`
-        <div class="ans-in ${q.correct===j?"ok":""}"><span class="let">${"ABCD"[j]}</span>
-          <input type="text" value="${esc(a)}" data-bind="questions.${i}.answers.${j}" placeholder="${j<2?"Respuesta":"Opcional"}">
-          <label><input type="radio" name="c${i}" ${q.correct===j?"checked":""} data-action="correct" data-i="${i}" data-j="${j}">Correcta</label></div>`).join("")}</div>
+      ${editorBody(q, i)}
     </div>`).join("");
     return `<div class="stack">
     <div class="row"><button class="btn ghost" data-action="cancel">← Volver</button><div class="spacer"></div>
@@ -234,18 +333,41 @@ function readImage(file, maxW, cb){
     img.src = fr.result; };
   fr.readAsDataURL(file);
 }
+// Turns an edited question into what is saved (only the fields its type uses, without empty boxes)
+function cleanQ(x){
+  const t = qType(x), base = {type:t, text:(x.text||"").trim(), time:x.time||20, img:x.img||null};
+  if(t==="match") return {...base, pairs:(x.pairs||[]).map(p=>({l:(p.l||"").trim(), r:(p.r||"").trim(), img:p.img||null})).filter(p=>(p.l||p.img) && p.r)};
+  if(t==="order") return {...base, items:(x.items||[]).map(s=>String(s).trim()).filter(Boolean)};
+  if(t==="type") return {...base, accept:(x.accept||[]).map(s=>String(s).trim()).filter(Boolean)};
+  const kept = (x.answers||[]).map((a,j)=>[String(a||"").trim(), j]).filter(p=>p[0]);
+  const answers = kept.map(p=>p[0]);
+  if(t==="multi") return {...base, answers, corrects:kept.map((p,k)=>(x.corrects||[]).includes(p[1])?k:-1).filter(k=>k>=0)};
+  if(t==="poll") return {...base, answers};
+  return {...base, answers, correct:Math.max(0, kept.findIndex(p=>p[1]===x.correct))};
+}
 function cleanDraft(d){
   const q = JSON.parse(JSON.stringify(d)); delete q._isNew;
-  q.questions = q.questions.map(x=>{ const pairs = x.answers.map((a,j)=>[a.trim(), j===x.correct]).filter(p=>p[0]); return {...x, text:x.text.trim(), answers:pairs.map(p=>p[0]), correct:Math.max(0,pairs.findIndex(p=>p[1]))}; })
-    .filter(x=>x.text && x.answers.length>=2);
+  q.questions = q.questions.map(cleanQ).filter(x=>!checkQ(x));
   return q;
+}
+// Problem with a cleaned question, or null if it can be played
+function checkQ(q){
+  const t = qType(q);
+  if(!q.text) return "no tiene enunciado";
+  if(t==="match") return q.pairs.length<2 ? "necesita al menos dos parejas completas" : null;
+  if(t==="order") return q.items.length<2 ? "necesita al menos dos elementos para ordenar" : null;
+  if(t==="type") return q.accept.length<1 ? "necesita al menos una respuesta correcta" : null;
+  if(q.answers.length<2) return "necesita al menos dos respuestas";
+  if(t==="multi" && !q.corrects.length) return "necesita al menos una respuesta correcta marcada (que no esté vacía)";
+  return null;
 }
 function validateDraft(d){
   if(!d.title.trim()) return "Ponle un título al quiz.";
-  for(let i=0;i<d.questions.length;i++){ const q=d.questions[i]; if(!q.text.trim()) return `La pregunta ${i+1} no tiene enunciado.`;
-    if(q.answers.filter(a=>a.trim()).length<2) return `La pregunta ${i+1} necesita al menos dos respuestas.`;
-    if(!q.answers[q.correct]?.trim()) return `Marca una respuesta correcta que no esté vacía en la pregunta ${i+1}.`; }
   if(!d.questions.length) return "Añade al menos una pregunta.";
+  for(let i=0;i<d.questions.length;i++){ const x=d.questions[i], t=qType(x);
+    if(t==="match"){ const half = (x.pairs||[]).findIndex(p=>((p.l||"").trim()||p.img) ? !(p.r||"").trim() : !!(p.r||"").trim()); if(half>=0) return `En la pregunta ${i+1}, la pareja ${half+1} está a medias.`; }
+    if((t==="quiz"||t==="tf") && !String(x.answers[x.correct]||"").trim()) return `Marca una respuesta correcta que no esté vacía en la pregunta ${i+1}.`;
+    const err = checkQ(cleanQ(x)); if(err) return `La pregunta ${i+1} ${err}.`; }
   return null;
 }
 
@@ -262,22 +384,94 @@ Tiempo: 20
 - Neptuno
 - La Tierra
 
-2. ¿Qué planeta está más cerca del Sol?
+2. El Sol es una estrella.
+* Verdadero
+- Falso
+
+3. ¿Cuáles son planetas rocosos?
 * Mercurio
+* Marte
+- Júpiter
+- Urano
+
+4. Relaciona cada planeta con su descripción
+Tipo: relacionar
+- Marte = El planeta rojo
+- Saturno = Tiene grandes anillos
+- Venus = El más caliente
+
+5. Ordena los planetas del más cercano al más lejano del Sol
+Tipo: ordenar
+- Mercurio
 - Venus
+- Tierra
+- Marte
+
+6. ¿Cómo se llama el satélite de la Tierra?
+Tipo: escribir
+Tiempo: 30
+* Luna
+* La Luna
+
+7. ¿Qué planeta te gustaría visitar?
+Tipo: encuesta
 - Marte
 - Júpiter
-
-3. ¿Cuántos planetas tiene el sistema solar?
-- 7
-* 8
-- 9
-- 10`;
+- Saturno
+- Ninguno`;
+const ASK_TYPES = ["quiz","tf","multi","match","order","type"];
 function readAsk(){ ["tema","materia","curso","n","lang","extra"].forEach(k=>{ const el=$("#ask-"+k); if(el) S.ask[k]=el.value.trim(); }); return S.ask; }
+const FORMAT_OF = {
+  quiz:`Pregunta de 4 opciones
+* respuesta correcta
+- respuesta incorrecta
+- respuesta incorrecta
+- respuesta incorrecta`,
+  tf:`Afirmación de verdadero o falso
+* Verdadero
+- Falso`,
+  multi:`Pregunta con varias respuestas correctas
+* respuesta correcta
+* respuesta correcta
+- respuesta incorrecta
+- respuesta incorrecta`,
+  match:`Relaciona cada concepto con su pareja
+Tipo: relacionar
+- concepto = su pareja
+- concepto = su pareja
+- concepto = su pareja`,
+  order:`Ordena de primero a último
+Tipo: ordenar
+- primer elemento
+- segundo elemento
+- tercer elemento
+- cuarto elemento`,
+  type:`Pregunta de respuesta corta
+Tipo: escribir
+* respuesta
+* otra forma válida de escribirla`,
+  poll:`Pregunta de opinión
+Tipo: encuesta
+- opción
+- opción
+- opción`
+};
+const RULE_OF = {
+  quiz:"4 opciones: entre 2 y 4 respuestas, solo una correcta marcada con *, las incorrectas con -. Cambia de sitio la correcta.",
+  tf:"Verdadero o falso: exactamente las dos líneas Verdadero y Falso (en el idioma del quiz), con * en la correcta.",
+  multi:"Varias correctas: 4 respuestas, dos o tres marcadas con *.",
+  match:"Relacionar: de 3 a 5 parejas, una por línea, con el signo = entre el concepto y su pareja, escritas en el orden correcto (la app las desordena).",
+  order:"Ordenar: de 3 a 6 elementos escritos en el orden correcto (la app los desordena).",
+  type:"Escribir la respuesta: respuestas de una o dos palabras; añade con * otras formas válidas de escribirla (sin artículo, con sinónimo…).",
+  poll:"Encuesta: preguntas de opinión sin respuesta correcta; no cuentan para la nota."
+};
 function askPrompt(a){
   const lang = a.lang||"castellano";
+  const types = ASK_TYPES.concat("poll").filter(t=>(a.types||ASK_TYPES).includes(t)); if(!types.length) types.push("quiz");
+  const mix = types.length>1;
   return `Prepárame un cuestionario tipo Kahoot de ${a.n||10} preguntas en ${lang} sobre: ${a.tema||"[TEMA]"}.` +
     (a.materia?` Materia: ${a.materia}.`:"") + (a.curso?` Alumnos de ${a.curso}.`:"") +
+    (mix?` Mezcla estos tipos de pregunta: ${types.map(t=>QTYPES[t].name.toLowerCase()).join(", ")}.`:"") +
     (a.extra?`\nTen en cuenta esto (si hay enlaces, básate en su teoría):\n${a.extra}`:"") +
     `\n\nDevuélvemelo SOLO en este formato de texto, dentro de un bloque de código, sin nada más dentro del bloque:
 Título: ...
@@ -286,38 +480,80 @@ Tema: ...
 Curso: ...
 Tiempo: 25
 
-1. Pregunta
-* respuesta correcta
-- respuesta incorrecta
-- respuesta incorrecta
-- respuesta incorrecta
+${types.map((t,i)=>`${i+1}. ${FORMAT_OF[t]}`).join("\n\n")}
 
-Reglas: entre 2 y 4 respuestas por pregunta, solo una correcta marcada con *, las incorrectas con -. Cambia de sitio la correcta. Respuestas cortas (máximo 75 caracteres). Si una pregunta necesita más tiempo, pon debajo de la pregunta una línea «Tiempo: 30». Mantén las palabras Título, Materia, Tema, Curso y Tiempo tal cual aunque el quiz esté en otro idioma.`;
+Reglas: ${types.map(t=>RULE_OF[t]).join(" ")} Respuestas cortas (máximo 75 caracteres). Si una pregunta necesita más tiempo, pon debajo de la pregunta una línea «Tiempo: 30». Mantén tal cual las palabras Título, Materia, Tema, Curso, Tiempo y Tipo (y relacionar, ordenar, escribir, encuesta) aunque el quiz esté en otro idioma.`;
+}
+function typeFromWord(w){
+  w = normText(w);
+  if(/relacion|empare|unir|uneix|match|parell|pareja|conecta|connecta/.test(w)) return "match";
+  if(/orden|ordre|order|secuencia|sequencia/.test(w)) return "order";
+  if(/escri|corta|curta|short|write|teclea|abierta|oberta/.test(w)) return "type";
+  if(/encuesta|enquesta|poll|votac|opini|sondeo/.test(w)) return "poll";
+  if(/verdad|vertader|true|fals|cert/.test(w)) return "tf";
+  if(/varias|varies|diverses|multi|seleccion|seleccio/.test(w)) return "multi";
+  if(/opcion|opcio|option|quiz|test|normal|una/.test(w)) return "quiz";
+  return null;
+}
+// Decides the type of an imported question from its lines (unless "Tipo:" said it) and builds it
+function finishImported(cur, warn){
+  const L = cur.lines, nOk = L.filter(x=>x.ok).length, label = `“${cur.text}”`;
+  let t = cur.tipo;
+  if(!t){
+    if(L.length>=2 && !nOk && L.every(x=>x.text.includes("="))) t = "match";
+    else if(L.length===1 && nOk===1) t = "type";
+    else if(L.length===2 && TF_WORDS.true.includes(normText(L[0].text)) && TF_WORDS.false.includes(normText(L[1].text))) t = "tf";
+    else if(L.length===2 && TF_WORDS.false.includes(normText(L[0].text)) && TF_WORDS.true.includes(normText(L[1].text))){ L.reverse(); t = "tf"; }
+    else if(nOk>=2) t = "multi";
+    else t = "quiz";
+  }
+  const q = {type:t, text:cur.text, time:cur.time, img:null};
+  const cut = (list, what) => { if(list.length>LIMITS[t]){ warn.push(`${label} tiene más de ${LIMITS[t]} ${what}; solo se usan los ${LIMITS[t]} primeros.`); return list.slice(0,LIMITS[t]); } return list; };
+  if(t==="match"){
+    q.pairs = cut(L.filter(x=>x.text.includes("=")).map(x=>{ const i=x.text.indexOf("="); return {l:x.text.slice(0,i).trim(), r:x.text.slice(i+1).trim(), img:null}; }).filter(p=>p.l&&p.r), "parejas");
+    if(q.pairs.length<2){ warn.push(`${label} necesita al menos dos parejas «concepto = pareja» y se ha ignorado.`); return null; }
+  } else if(t==="order"){
+    q.items = cut(L.map(x=>x.text), "elementos");
+    if(q.items.length<2){ warn.push(`${label} necesita al menos dos elementos para ordenar y se ha ignorado.`); return null; }
+  } else if(t==="type"){
+    q.accept = cut(L.map(x=>x.text), "respuestas válidas");
+    if(!q.accept.length){ warn.push(`${label} no tiene ninguna respuesta válida y se ha ignorado.`); return null; }
+  } else {
+    if(t==="tf" && L.length!==2){ warn.push(`${label} es de verdadero o falso pero no tiene justo dos respuestas; se trata como pregunta de opciones.`); q.type = t = "quiz"; }
+    const lines = cut(L, "respuestas");
+    q.answers = lines.map(x=>x.text);
+    if(q.answers.length<2){ warn.push(`${label} no tiene respuestas y se ha ignorado.`); return null; }
+    if(t==="multi"){ q.corrects = lines.map((x,j)=>x.ok?j:-1).filter(j=>j>=0); if(!q.corrects.length){ warn.push(`${label} no tiene ninguna respuesta marcada con *; se toma la primera.`); q.corrects=[0]; } }
+    else if(t!=="poll"){ q.correct = lines.findIndex(x=>x.ok); if(q.correct<0){ warn.push(`${label} no tiene respuesta correcta marcada con *; se toma la primera.`); q.correct=0; } if(nOk>1 && t==="quiz") warn.push(`${label} tiene varias marcadas con *; solo cuenta la primera (pon «Tipo: varias» si son varias correctas).`); }
+  }
+  return q;
 }
 function parseImport(txt){
   txt = (txt||"").trim(); if(!txt) return {error:"Pega aquí el texto del quiz."};
-  if(txt.startsWith("{")){ try{ const j = JSON.parse(txt); return {quiz:{title:j.title||j.titulo||"", materia:j.materia||"", tema:j.tema||"", curso:j.curso||"", questions:(j.questions||j.preguntas||[]).map(q=>({text:q.text||q.pregunta, answers:q.answers||q.respuestas, correct:q.correct??q.correcta??0, time:q.time||20}))}}; }catch(e){ return {error:"El JSON no es válido: "+e.message}; } }
-  const quiz = {title:"", materia:"", tema:"", curso:"", questions:[]}; let defTime = 20, cur = null; const warn = [];
-  for(const raw of txt.split(/\r?\n/)){
-    const line = raw.trim(); if(!line) continue;
+  if(txt.startsWith("{")){ try{ const j = JSON.parse(txt); return {warn:[], quiz:{title:j.title||j.titulo||"", materia:j.materia||"", tema:j.tema||"", curso:j.curso||"", questions:(j.questions||j.preguntas||[]).map(q=>cleanQ({...q, text:q.text||q.pregunta||"", answers:q.answers||q.respuestas||[], correct:q.correct??q.correcta??0, time:q.time||20})).filter(q=>!checkQ(q))}}; }catch(e){ return {error:"El JSON no es válido: "+e.message}; } }
+  const quiz = {title:"", materia:"", tema:"", curso:"", questions:[]}; let defTime = 20, cur = null; const warn = [], raw = [];
+  for(const rawLine of txt.split(/\r?\n/)){
+    const line = rawLine.trim(); if(!line || /^```/.test(line)) continue;
     let m;
-    if((m = line.match(/^(t[ií]tulo|t[ií]tol|materia|mat[eè]ria|tema|curso|curs|tiempo|temps)\s*:\s*(.+)$/i))){
-      const k = ({titol:"titulo", curs:"curso", temps:"tiempo"})[m[1].toLowerCase().replace("í","i").replace("è","e")] || m[1].toLowerCase().replace("í","i").replace("è","e"); const v = m[2].trim();
-      if(k==="titulo") quiz.title = v; else if(k==="tiempo"){ const n=parseInt(v); if(cur) cur.time = n||cur.time; else defTime = n||20; } else quiz[k] = v;
+    if((m = line.match(/^(t[ií]tulo|t[ií]tol|title|materia|mat[eè]ria|subject|tema|topic|curso|curs|tiempo|temps|time|tipo|tipus|type)\s*:\s*(.+)$/i))){
+      const k0 = normText(m[1]); const k = ({titol:"titulo", title:"titulo", curs:"curso", temps:"tiempo", time:"tiempo", subject:"materia", topic:"tema", tipus:"tipo", type:"tipo"})[k0] || k0; const v = m[2].trim();
+      if(k==="titulo") quiz.title = v;
+      else if(k==="tiempo"){ const n=parseInt(v); if(cur) cur.time = n||cur.time; else defTime = n||20; }
+      else if(k==="tipo"){ const t = typeFromWord(v); if(!t) warn.push(`No conozco el tipo «${v}»; se deduce por las respuestas.`); else if(cur) cur.tipo = t; }
+      else quiz[k] = v;
       continue;
     }
-    if((m = line.match(/^([*\-+✓✔]|[a-dA-D][\)\.])\s*(\*)?\s*(.+)$/)) && cur){
+    if(cur && (m = line.match(/^([*\-+✓✔•]|[a-fA-F][\)\.])\s*(\*)?\s*(.+)$/))){
       let text = m[3].trim(); let ok = m[1]==="*" || m[1]==="+" || m[1]==="✓" || m[1]==="✔" || !!m[2];
-      if(/\((correcta|correct)\)\s*$/i.test(text)){ ok = true; text = text.replace(/\((correcta|correct)\)\s*$/i,"").trim(); }
+      if(/\((correcta|correct|correcte)\)\s*$/i.test(text)){ ok = true; text = text.replace(/\((correcta|correct|correcte)\)\s*$/i,"").trim(); }
       if(/\*$/.test(text)){ ok = true; text = text.replace(/\*$/,"").trim(); }
-      if(cur.answers.length < 4){ if(ok) cur.correct = cur.answers.length; cur.answers.push(text); } else warn.push(`La pregunta “${cur.text}” tiene más de 4 respuestas; solo se usan las 4 primeras.`);
-      continue;
+      cur.lines.push({text, ok}); continue;
     }
+    if(cur && cur.tipo==="match" && line.includes("=") && !/^\d+[\.\)]/.test(line)){ cur.lines.push({text:line, ok:false}); continue; }
     m = line.match(/^(?:\d+[\.\)]|\?|P\d*[:\.])\s*(.+)$/i);
-    cur = {text:(m?m[1]:line).trim(), answers:[], correct:-1, time:defTime, img:null}; quiz.questions.push(cur);
+    cur = {text:(m?m[1]:line).trim(), lines:[], tipo:null, time:defTime}; raw.push(cur);
   }
-  quiz.questions = quiz.questions.filter(q=>{ if(q.answers.length<2){ warn.push(`“${q.text}” no tiene respuestas y se ha ignorado.`); return false; } if(q.correct<0){ warn.push(`“${q.text}” no tiene respuesta correcta marcada con *; se toma la primera.`); q.correct=0; } return true; });
-  quiz.questions.forEach(q=>{ while(q.answers.length<4) q.answers.push(""); });
+  quiz.questions = raw.map(c=>finishImported(c, warn)).filter(Boolean);
   if(!quiz.questions.length) return {error:"No he encontrado preguntas. Revisa el formato del ejemplo."};
   return {quiz, warn};
 }
@@ -344,17 +580,34 @@ function viewImport(){
             <label class="field" style="flex:1"><span class="label">Preguntas</span><select id="ask-n" class="inp">${[5,10,15,20,25].map(n=>`<option ${+S.ask.n===n?"selected":""}>${n}</option>`).join("")}</select></label>
             <label class="field" style="flex:1"><span class="label">Idioma</span><select id="ask-lang" class="inp">${["castellano","catalán","inglés"].map(l=>`<option ${S.ask.lang===l?"selected":""}>${l}</option>`).join("")}</select></label>
           </div>
+          <div class="field"><span class="label">Tipos de pregunta</span><div class="row" style="gap:6px">${ASK_TYPES.concat("poll").map(t=>{ const on=(S.ask.types||ASK_TYPES).includes(t); return `<button class="btn small ${on?"primary":"ghost"}" data-action="asktype" data-v="${t}" aria-pressed="${on}">${QTYPES[t].icon} ${QTYPES[t].name}</button>`; }).join("")}</div></div>
           <label class="field"><span class="label">Enlaces con la teoría o indicaciones (opcional)</span><textarea id="ask-extra" class="inp" rows="4" placeholder="Pega aquí enlaces o escribe qué quieres que entre">${esc(S.ask.extra)}</textarea></label>
           <button class="btn primary" data-action="askclaude" style="justify-content:center">Pedir a Claude</button>
           <button class="btn small ghost" data-action="copyprompt" style="align-self:flex-start">Copiar la petición</button>
         </div>
         <div class="panel stack">
           <h3>Formato</h3>
-          <p class="muted">Una línea por pregunta (puede empezar por número). Debajo, las respuestas: <b>*</b> para la correcta y <b>-</b> para las incorrectas. Entre 2 y 4 respuestas. Arriba puedes poner Título, Materia, Tema, Curso y Tiempo (segundos).</p>
+          <p class="muted">Una línea por pregunta (puede empezar por número). Debajo, las respuestas: <b>*</b> para la correcta y <b>-</b> para las incorrectas. Arriba puedes poner Título, Materia, Tema, Curso y Tiempo (segundos).</p>
+          <ul class="fmt">
+            <li><b>🔷 4 opciones:</b> una <b>*</b> y el resto <b>-</b>.</li>
+            <li><b>✅ Verdadero o falso:</b> dos líneas, <b>Verdadero</b> y <b>Falso</b>, con <b>*</b> en la buena.</li>
+            <li><b>☑️ Varias correctas:</b> pon <b>*</b> en todas las buenas.</li>
+            <li><b>🔗 Relacionar:</b> línea <code>Tipo: relacionar</code> y luego <code>- concepto = pareja</code>. Las imágenes se ponen después en el editor.</li>
+            <li><b>🔢 Ordenar:</b> línea <code>Tipo: ordenar</code> y los elementos con <b>-</b> en el orden correcto.</li>
+            <li><b>⌨️ Escribir la respuesta:</b> línea <code>Tipo: escribir</code> y las respuestas válidas con <b>*</b>.</li>
+            <li><b>📊 Encuesta:</b> línea <code>Tipo: encuesta</code> y las opciones con <b>-</b>. No cuenta para la nota.</li>
+          </ul>
           <button class="btn small ghost" data-action="impexample" style="align-self:flex-start">Volver a poner el ejemplo</button>
         </div>
       </aside>
     </div></div>`;
+}
+function previewAnswers(x){
+  const t = qType(x), ok = a => `<span class="okmsg">✓ ${esc(a)}</span>`;
+  if(t==="match") return x.pairs.map(p=>`${esc(p.l)} = ${esc(p.r)}`).join(" · ");
+  if(t==="order") return x.items.map((it,k)=>`${k+1}. ${esc(it)}`).join(" → ");
+  if(t==="type") return x.accept.map(ok).join(" / ");
+  return x.answers.map((a,j)=>(t==="multi" ? x.corrects.includes(j) : t!=="poll" && j===x.correct) ? ok(a) : esc(a)).join(" · ");
 }
 function updateImportPreview(){
   const box = $("#imp-prev"); if(!box) return;
@@ -365,7 +618,7 @@ function updateImportPreview(){
     <div class="row"><div><span class="label">Vista previa</span><h3>${esc(q.title||"Sin título")}</h3><p class="muted">${esc(q.materia||"Sin materia")} · ${esc(q.tema||"Sin tema")} · ${q.questions.length} preguntas</p></div><div class="spacer"></div>
       <button class="btn primary" data-action="doimport">Crear quiz</button></div>
     ${r.warn.length?`<ul class="muted" style="margin:0;padding-left:18px">${r.warn.map(w=>`<li>${esc(w)}</li>`).join("")}</ul>`:""}
-    <ol style="margin:0;padding-left:20px;display:flex;flex-direction:column;gap:6px">${q.questions.map(x=>`<li><b>${esc(x.text)}</b><br><span class="muted">${x.answers.filter(Boolean).map((a,j)=>j===x.correct?`<span class="okmsg">✓ ${esc(a)}</span>`:esc(a)).join(" · ")}</span></li>`).join("")}</ol>
+    <ol style="margin:0;padding-left:20px;display:flex;flex-direction:column;gap:6px">${q.questions.map(x=>`<li><b>${esc(x.text)}</b> <span class="chip">${QTYPES[qType(x)].icon} ${QTYPES[qType(x)].name}</span><br><span class="muted">${previewAnswers(x)}</span></li>`).join("")}</ol>
   </div>`;
 }
 
@@ -594,11 +847,12 @@ const pts = (ms, limit) => Math.max(0, Math.round(1000*(1-.5*Math.min(1, ms/(lim
 async function hostStart(quiz){
   let code; for(let i=0;i<20;i++){ code = String(100000 + Math.floor(Math.random()*900000)); if(!(await FB.get("games/"+code))) break; }
   const grupo = settings.groups.includes(settings.lastGroup) ? settings.lastGroup : (settings.groups[0] || "Sin grupo");
+  const play = buildPlay(quiz), graded = gradedCount(quiz.questions);
   await FB.set("games/"+code, {owner:S.user.uid, quizId:quiz.id, title:quiz.title, materia:quiz.materia, tema:quiz.tema, grupo, custom:quiz.custom,
-    total:quiz.questions.length, questions:quiz.questions.map(q=>({text:q.text, answers:q.answers, time:q.time, img:q.img||null})), phase:"lobby", qi:-1, reveal:null, createdAt:FB.now()});
-  await FB.set(`games/${code}/secret/key`, {correct:quiz.questions.map(q=>q.correct)});
+    total:quiz.questions.length, graded, questions:play.pub, phase:"lobby", qi:-1, reveal:null, createdAt:FB.now()});
+  await FB.set(`games/${code}/secret/key`, {keys:play.keys});
   settings.entrySrc = quiz.id; save();
-  G = {mode:"host", code, quiz, title:quiz.title, total:quiz.questions.length, custom:quiz.custom, grupo, players:{}, qi:-1, phase:"lobby", unsubs:[]};
+  G = {mode:"host", code, quiz, pub:play.pub, keys:play.keys, title:quiz.title, total:quiz.questions.length, graded, custom:quiz.custom, grupo, players:{}, qi:-1, phase:"lobby", unsubs:[]};
   openStage(quiz.custom); veil(.4); paintLobby();
   G.unsubs.push(FB.watchColl(`games/${code}/players`, null, docs=>{
     docs.forEach(d=>{ if(!G.players[d.id]) G.players[d.id] = {uid:d.id, nick:d.nick, score:0, correct:0}; });
@@ -640,45 +894,70 @@ async function hostNext(){
   G.unsubs.push(G.ansUnsub);
   clearInterval(G.timer); G.timer = setInterval(hostTick, 200);
 }
+// What the class screen shows while students answer (no answers marked)
+function showQHTML(q){
+  const t = qType(q);
+  if(t==="match") return `<div class="match-g"><div class="mcol">${q.left.map((L,i)=>`<div class="mitem"><span class="mn">${i+1}</span>${L.img?imgTag(L.img,'class="mimg" alt=""'):""}${L.t?`<span>${esc(L.t)}</span>`:""}</div>`).join("")}</div>
+    <div class="mcol">${q.right.map(r=>`<div class="mitem"><span>${esc(r)}</span></div>`).join("")}</div></div>`;
+  if(t==="order") return `<div class="ord">${q.items.map(it=>`<div class="oitem"><span>${esc(it)}</span></div>`).join("")}</div>`;
+  if(t==="type") return `<div class="joinbox"><p style="font-size:1.3rem;font-weight:700;text-align:center">⌨️ Escribid la respuesta en vuestro dispositivo</p></div>`;
+  return `${t==="multi"?`<p class="s-sub">Puede haber más de una respuesta correcta</p>`:""}<div class="answers">${q.answers.map((a,j)=>a?`<div class="answer a${j}"><span class="lt">${LETTERS(t,j)}</span>${esc(a)}</div>`:"").join("")}</div>`;
+}
 function paintHostQuestion(){
-  const q = G.quiz.questions[G.qi];
-  paint(`<h1 class="s-title">${esc(q.text)}</h1>
+  const q = G.pub[G.qi];
+  paint(`<div class="center">${typePill(q)}</div><h1 class="s-title">${esc(q.text)}</h1>
     ${q.img?imgTag(q.img, 'class="qimg" alt=""'):""}
     <div class="mid"><div class="timer" id="tm">${q.time}</div>${M({size:"92px"})}<div class="center"><div class="bigcode" id="na" style="font-size:2.6rem;letter-spacing:0">0</div><span class="s-sub">respuestas</span></div>
       <button class="s-btn" data-action="hostskip">Mostrar respuesta</button></div>
-    <div class="answers">${q.answers.map((a,j)=>a?`<div class="answer a${j}"><span class="lt">${"ABCD"[j]}</span>${esc(a)}</div>`:"").join("")}</div>`);
+    ${showQHTML(q)}`);
 }
 function hostTick(){
-  const q = G.quiz.questions[G.qi]; const left = Math.max(0, Math.ceil(q.time - (Date.now()-G.t0)/1000));
+  const q = G.pub[G.qi]; const left = Math.max(0, Math.ceil(q.time - (Date.now()-G.t0)/1000));
   const tm=$("#tm"); if(tm) tm.textContent = left;
   const n = Object.keys(G.players).length;
   if(left<=0 || (n && Object.keys(G.answers).length>=n)) hostReveal();
 }
+// The class screen after a question: right answer, how many got it and the ranking
+function revealHTML(q, r){
+  const t = qType(q), max = Math.max(1, ...r.counts);
+  if(t==="match") return `<div class="pairs-rev">${q.left.map((L,i)=>`<div><span class="mn">${i+1}</span>${L.img?imgTag(L.img,'class="mimg" alt=""'):""}${L.t?`<b>${esc(L.t)}</b>`:""}<span class="arrow">→</span><b>${esc(q.right[r.seq[i]])}</b></div>`).join("")}</div>`;
+  if(t==="order") return `<div class="pairs-rev">${r.seq.map((k,i)=>`<div><span class="mn">${i+1}</span><b>${esc(q.items[k])}</b></div>`).join("")}</div>`;
+  if(t==="type") return `<div class="joinbox"><span class="s-sub">Respuesta correcta</span><div class="bigcode" style="font-size:clamp(2rem,6vw,3.4rem);letter-spacing:0">${esc(r.accept[0])}</div>${r.accept.length>1?`<span class="s-sub">También vale: ${r.accept.slice(1).map(esc).join(" / ")}</span>`:""}</div>
+    ${(r.top||[]).length?`<div class="rank"><span class="s-sub">Lo que habéis escrito</span>${r.top.map(x=>`<div><span>${x.ok?"✓ ":""}${esc(x.t)}</span><span>${x.n}</span></div>`).join("")}</div>`:""}`;
+  const right = j => t==="multi" ? !!(r.mask & (1<<j)) : j===r.correct;
+  return `<div class="answers">${q.answers.map((a,j)=>a?`<div class="answer a${j} ${t==="poll"?"":right(j)?"right":"dim"}"><span class="lt">${t!=="poll"&&right(j)?"✓":LETTERS(t,j)}</span>${esc(a)}<span class="cnt">${r.counts[j]||0}</span><span class="barf" style="width:${(r.counts[j]||0)/max*100}%"></span></div>`:"").join("")}</div>`;
+}
 async function hostReveal(){
   if(G.phase!=="question") return; G.phase="reveal"; clearInterval(G.timer);
   await new Promise(r=>setTimeout(r, 700)); // let the last answers arrive
-  const q = G.quiz.questions[G.qi]; const counts=[0,0,0,0];
+  const q = G.pub[G.qi], t = qType(q), key = G.keys[G.qi]; const counts=[0,0,0,0], typed = {};
   const start = G.qStart && G.qStart.toMillis ? G.qStart.toMillis() : null;
-  const ops = [];
-  Object.values(G.answers).forEach(a=>{ const p = G.players[a.uid]; if(!p) return; counts[a.choice] = (counts[a.choice]||0)+1;
-    if(a.choice===q.correct){ const ms = start && a.at && a.at.toMillis ? a.at.toMillis()-start : q.time*500; if(ms <= q.time*1000+2000){ p.correct++; p.score += pts(ms, q.time); } } });
+  const ops = []; let nRight = 0, nAns = 0;
+  Object.values(G.answers).forEach(a=>{ const p = G.players[a.uid]; if(!p) return; nAns++;
+    const c = Number.isInteger(a.choice) ? a.choice : -1;
+    if(t==="multi"){ for(let j=0;j<4;j++) if(c>0 && (c & (1<<j))) counts[j]++; }
+    else if(c>=0 && c<4) counts[c]++;
+    if(t==="type"){ const k = normText(a.text); if(k) (typed[k] ||= {t:String(a.text).slice(0,60), n:0, ok:isRight(t,key,a)}).n++; }
+    if(isRight(t, key, a)){ const ms = start && a.at && a.at.toMillis ? a.at.toMillis()-start : q.time*500; if(ms <= q.time*1000+2000){ nRight++; p.correct++; p.score += pts(ms, q.time); } } });
+  const reveal = {qi:G.qi, type:t, ...key, counts, nRight, nAns, top: t==="type" ? Object.values(typed).sort((a,b)=>b.n-a.n).slice(0,5) : null};
   Object.values(G.players).forEach(p=>ops.push({type:"update", path:`games/${G.code}/players/${p.uid}`, data:{score:p.score, correct:p.correct}}));
-  ops.push({type:"update", path:"games/"+G.code, data:{phase:"reveal", reveal:{qi:G.qi, correct:q.correct, counts}}});
+  ops.push({type:"update", path:"games/"+G.code, data:{phase:"reveal", reveal}});
   try{ await FB.batch(ops); }catch(e){ toast("Error al guardar: "+e.message); }
-  const max = Math.max(1,...counts); Music.sfx("ok"); veil(.82);
+  Music.sfx("ok"); veil(.82);
   const ps = Object.values(G.players), top = [...ps].sort((a,b)=>b.score-a.score).slice(0,5);
-  const pct = ps.length ? counts[q.correct]/ps.length : 0;
-  paint(`<h1 class="s-title">${esc(q.text)}</h1>
-    <div class="answers">${q.answers.map((a,j)=>a?`<div class="answer a${j} ${j===q.correct?"right":"dim"}"><span class="lt">${j===q.correct?"✓":"ABCD"[j]}</span>${esc(a)}<span class="cnt">${counts[j]}</span><span class="barf" style="width:${counts[j]/max*100}%"></span></div>`:"").join("")}</div>
-    <div class="mid"><div class="row">${M({size:"84px", anim:pct>=.5?"cheer":"sad", mood:pct>=.5?"":"sad"})}<h2 style="font-family:var(--font-display)">${pct>=.5?"¡Muy bien!":"¡Uy! Esta costaba"}<br><span class="s-sub" style="font-size:1rem">Clasificación</span></h2></div>
+  const pct = ps.length ? nRight/ps.length : 0, poll = t==="poll";
+  const good = poll || pct>=.5;
+  paint(`<div class="center">${typePill(q)}</div><h1 class="s-title">${esc(q.text)}</h1>
+    ${revealHTML(q, reveal)}
+    <div class="mid"><div class="row">${M({size:"84px", anim:good?"cheer":"sad", mood:good?"":"sad"})}<h2 style="font-family:var(--font-display)">${poll?"¡Gracias por votar!":pct>=.5?"¡Muy bien!":"¡Uy! Esta costaba"}<br><span class="s-sub" style="font-size:1rem">${poll?`${nAns} votos · no cuenta para la nota`:`${nRight} de ${ps.length} ${nRight===1?"ha acertado":"han acertado"}`}</span></h2></div>
       <button class="s-btn" data-action="hostnext">${G.qi+1<G.total?"Siguiente pregunta":"Ver resultados"}</button></div>
-    <div class="rank">${top.map((p,i)=>`<div><span>${i+1}. ${esc(p.nick)}</span><span>${p.score}</span></div>`).join("")}</div>`);
+    <div class="rank"><span class="s-sub">Clasificación</span>${top.map((p,i)=>`<div><span>${i+1}. ${esc(p.nick)}</span><span>${p.score}</span></div>`).join("")}</div>`);
 }
 async function hostEnd(){
   G.phase="end"; Music.sfx("end"); veil(.6);
   const roster = {}; (await FB.list(`games/${G.code}/roster`)).forEach(r=>roster[r.id]=r);
-  const n = G.total, ps = Object.values(G.players);
-  const ops = ps.map(p=>({type:"add", coll:"results", data:{owner:S.user.uid, gameCode:G.code, date:FB.now(), quizId:G.quiz.id, title:G.title, materia:G.quiz.materia, tema:G.quiz.tema, grupo:G.grupo, total:n,
+  const n = G.graded, ps = Object.values(G.players);
+  const ops = !n ? [] : ps.map(p=>({type:"add", coll:"results", data:{owner:S.user.uid, gameCode:G.code, date:FB.now(), quizId:G.quiz.id, title:G.title, materia:G.quiz.materia, tema:G.quiz.tema, grupo:G.grupo, total:n,
     email:roster[p.uid]?.email||"", name:roster[p.uid]?.name||p.nick, nick:p.nick, correct:p.correct, points:p.score}}));
   ops.push({type:"update", path:"games/"+G.code, data:{phase:"end"}});
   try{ await FB.batch(ops); }catch(e){ toast("No se pudieron guardar las notas: "+e.message); }
@@ -688,9 +967,9 @@ async function hostEnd(){
   paint(`<div class="center">${M({size:"150px", anim:"cheer", trophy:true})}</div>
     <h1 class="s-title">¡Fin de la partida!</h1>
     <div class="podium">${pod.map((p,i)=>p?`<div class="p"><span class="nm">${esc(p.nick)}</span><span>${p.score} pts</span><div class="blk" style="height:${hs[i]}px;background:${cols[i]}">${pl[i]}</div></div>`:"").join("")}</div>
-    <div class="mid"><h2 style="font-family:var(--font-display)">Notas guardadas</h2><button class="s-btn" data-action="gonotas">Ir a Notas</button></div>
+    <div class="mid"><h2 style="font-family:var(--font-display)">${n?"Notas guardadas":"Solo había encuestas: no se guardan notas"}</h2><button class="s-btn" data-action="gonotas">Ir a Notas</button></div>
     <div class="s-table"><table><thead><tr><th>Jugador</th><th>Alumno/a</th><th class="num">Aciertos</th><th class="num">Puntos</th><th>Nota</th></tr></thead><tbody>
-    ${rk.map(p=>`<tr><td><b>${esc(p.nick)}</b></td><td>${esc(roster[p.uid]?.name||"")}</td><td class="num">${p.correct} / ${n}</td><td class="num">${p.score}</td><td>${gradeHTML(gradeOf(p.correct,n))}</td></tr>`).join("")}</tbody></table></div>`);
+    ${rk.map(p=>`<tr><td><b>${esc(p.nick)}</b></td><td>${esc(roster[p.uid]?.name||"")}</td><td class="num">${p.correct} / ${n}</td><td class="num">${p.score}</td><td>${n?gradeHTML(gradeOf(p.correct,n)):"—"}</td></tr>`).join("")}</tbody></table></div>`);
 }
 
 /* ---------- player (student device) ---------- */
@@ -702,7 +981,7 @@ async function playerJoin(code, nick){
 }
 function playerOpen(code, nick){
   const g = S.pendingGame; S.pendingGame = null;
-  G = {mode:"player", code, nick, title:g.title, total:g.total, custom:g.custom, questions:g.questions, qi:-1, phase:"lobby", my:{}, me:{score:0, correct:0}, unsubs:[]};
+  G = {mode:"player", code, nick, title:g.title, total:g.total, graded:g.graded ?? g.total, custom:g.custom, questions:g.questions, qi:-1, phase:"lobby", my:{}, me:{score:0, correct:0}, unsubs:[]};
   openStage(g.custom); veil(.25); paintPlayerLobby(0);
   G.unsubs.push(FB.watchDoc(`games/${code}/players/${S.user.uid}`, d=>{
     if(!d){ if(G.phase!=="end"){ stopGame(); G.phase="kicked"; paint(`<div class="joinbox"><h2 class="s-title">Has salido de la partida</h2><p>Si ha sido un error, vuelve a entrar con el código.</p></div>`); } return; }
@@ -720,31 +999,93 @@ function playerState(d){
   else if(d.phase==="reveal" && G.phase!=="reveal"){ G.phase="reveal"; playerReveal(d.reveal); }
   else if(d.phase==="end" && G.phase!=="end"){ G.phase="end"; playerEnd(); }
 }
-function playerQuestion(){
-  clearInterval(G.timer); const q = G.questions[G.qi]; veil(.82);
-  if(G.my[G.qi]!=null) return paintWaiting();
-  paint(`<div class="mid"><div class="timer" id="tm">${q.time}</div>${M({size:"80px"})}<span class="pill" style="background:var(--s-panel);border:1px solid var(--s-line);padding:6px 12px;border-radius:999px;font-weight:700">${G.me.score||0} pts</span></div>
+/* answering, shared by students and the teacher's preview */
+const curQ = () => G.questions[G.qi];
+function resetSel(q){ G.sel = {set:[], pick:(q.left||[]).map(()=>null), cur:0, seq:[]}; }
+// The part of the screen where the student answers (redrawn on every tap)
+function answerUI(q){
+  const t = qType(q), s = G.sel;
+  if(t==="type") return `<div class="typebox"><input id="typein" class="typein" maxlength="60" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" enterkeyhint="send" placeholder="Escribe tu respuesta" aria-label="Tu respuesta"><button class="s-btn" data-action="send">Enviar</button></div>`;
+  if(t==="multi") return `<p class="s-sub">Toca todas las que sean correctas y pulsa Enviar</p>
+    <div class="answers">${q.answers.map((a,j)=>{ const on=s.set.includes(j); return a?`<button class="answer a${j} ${on?"sel":""}" data-action="mpick" data-j="${j}" aria-pressed="${on}"><span class="lt">${on?"✓":"ABCD"[j]}</span>${esc(a)}</button>`:""; }).join("")}</div>
+    <div class="center"><button class="s-btn" data-action="send" ${s.set.length?"":"disabled"}>Enviar</button></div>`;
+  if(t==="match"){ const done = s.pick.every(v=>v!=null);
+    return `<p class="s-sub">${done?"¡Listo! Pulsa Enviar, o toca una pareja para cambiarla":"Toca el número marcado y después su pareja de la derecha"}</p>
+    <div class="match-g play"><div class="mcol">${q.left.map((L,i)=>`<button class="mitem ${s.cur===i?"cur":""} ${s.pick[i]!=null?"done c"+i:""}" data-action="mleft" data-i="${i}"><span class="mn">${i+1}</span>${L.img?imgTag(L.img,'class="mimg" alt=""'):""}${L.t?`<span>${esc(L.t)}</span>`:""}</button>`).join("")}</div>
+      <div class="mcol">${q.right.map((r,k)=>{ const i=s.pick.indexOf(k); return `<button class="mitem ${i>=0?"done c"+i:""}" data-action="mright" data-k="${k}">${i>=0?`<span class="mn">${i+1}</span>`:`<span class="mn empty"></span>`}<span>${esc(r)}</span></button>`; }).join("")}</div></div>
+    <div class="center"><button class="s-btn" data-action="send" ${done?"":"disabled"}>Enviar</button></div>`; }
+  if(t==="order"){ const done = s.seq.length===q.items.length;
+    return `<p class="s-sub">${done?"¡Listo! Pulsa Enviar, o toca uno para quitarlo":"Toca los elementos en el orden correcto, empezando por el primero"}</p>
+    <div class="ord play">${q.items.map((it,k)=>{ const p=s.seq.indexOf(k); return `<button class="oitem ${p>=0?"done":""}" data-action="opick" data-k="${k}"><span class="mn ${p>=0?"":"empty"}">${p>=0?p+1:""}</span><span>${esc(it)}</span></button>`; }).join("")}</div>
+    <div class="center row" style="justify-content:center"><button class="s-btn ghost" data-action="oreset" ${s.seq.length?"":"disabled"}>Volver a empezar</button><button class="s-btn" data-action="send" ${done?"":"disabled"}>Enviar</button></div>`; }
+  return `<div class="answers">${q.answers.map((a,j)=>a?`<button class="answer a${j}" data-action="pick" data-j="${j}"><span class="lt">${LETTERS(t,j)}</span>${esc(a)}</button>`:"").join("")}</div>`;
+}
+function paintAnswerUI(){ const box=$("#ansbox"); if(box && G.sel) box.innerHTML = answerUI(curQ()); }
+function questionScreen(q, score){
+  resetSel(q);
+  paint(`<div class="mid"><div class="timer" id="tm">${q.time}</div>${M({size:"80px"})}<span class="pill" style="background:var(--s-panel);border:1px solid var(--s-line);padding:6px 12px;border-radius:999px;font-weight:700">${score} pts</span></div>
+    <div class="center">${typePill(q)}</div>
     <h1 class="s-title">${esc(q.text)}</h1>
     ${q.img?imgTag(q.img, 'class="qimg" alt=""'):""}
-    <div class="answers">${q.answers.map((a,j)=>a?`<button class="answer a${j}" data-action="pick" data-j="${j}"><span class="lt">${"ABCD"[j]}</span>${esc(a)}</button>`:"").join("")}</div>`);
-  G.timer = setInterval(()=>{ const left=Math.max(0,Math.ceil(q.time-(Date.now()-G.qStartLocal)/1000)); const tm=$("#tm"); if(tm) tm.textContent=left; if(left<=0){ clearInterval(G.timer); if(G.my[G.qi]==null){ G.my[G.qi]=-1; paintWaiting("¡Se acabó el tiempo!"); } } }, 200);
+    <div id="ansbox" class="stack" style="gap:12px">${answerUI(q)}</div>`);
+}
+function selTap(action, n){ // taps that build an answer before sending it
+  const q = curQ(), s = G.sel; if(!q || !s) return;
+  if(action==="mpick"){ const i=s.set.indexOf(n); if(i>=0) s.set.splice(i,1); else s.set.push(n); }
+  if(action==="mleft"){ s.pick[n] = null; s.cur = n; }
+  if(action==="mright"){
+    const owner = s.pick.indexOf(n);
+    if(s.cur==null || s.cur<0){ if(owner>=0){ s.pick[owner]=null; s.cur=owner; } }
+    else { if(owner>=0) s.pick[owner] = null; s.pick[s.cur] = n; }
+    if(s.cur!=null && s.pick[s.cur]!=null){ const next = s.pick.findIndex(v=>v==null); s.cur = next; }
+  }
+  if(action==="opick"){ const p=s.seq.indexOf(n); if(p>=0) s.seq.splice(p,1); else s.seq.push(n); }
+  if(action==="oreset") s.seq = [];
+  paintAnswerUI();
+}
+function sendAnswer(){
+  const q = curQ(), t = qType(q), s = G.sel; if(!q || !s) return;
+  let a;
+  if(t==="multi"){ if(!s.set.length) return; a = {choice:s.set.reduce((m,j)=>m|(1<<j),0)}; }
+  else if(t==="match"){ if(s.pick.some(v=>v==null)) return; a = {choice:0, val:[...s.pick]}; }
+  else if(t==="order"){ if(s.seq.length!==q.items.length) return; a = {choice:0, val:[...s.seq]}; }
+  else if(t==="type"){ const v = ($("#typein")?.value||"").trim(); if(!v){ toast("Escribe tu respuesta antes de enviar."); $("#typein")?.focus(); return; } a = {choice:0, text:v.slice(0,60)}; }
+  else return;
+  submitAnswer(a);
+}
+function submitAnswer(a){ if(!G) return; if(G.mode==="solo") soloAnswer(a); else if(G.mode==="player") playerAnswer(a); }
+function playerQuestion(){
+  clearInterval(G.timer); const q = curQ(); veil(.82);
+  if(G.my[G.qi]!=null) return paintWaiting();
+  questionScreen(q, G.me.score||0);
+  G.timer = setInterval(()=>{ const left=Math.max(0,Math.ceil(q.time-(Date.now()-G.qStartLocal)/1000)); const tm=$("#tm"); if(tm) tm.textContent=left; if(left<=0){ clearInterval(G.timer); if(G.my[G.qi]==null){ G.my[G.qi]={timeout:true}; paintWaiting("¡Se acabó el tiempo!"); } } }, 200);
 }
 function paintWaiting(msg){ paint(`<div class="joinbox">${M({size:"130px", anim:"float"})}<h2 class="s-title" style="font-size:1.6rem">${msg||"¡Respuesta enviada!"}</h2><p class="s-sub">Mira la pantalla de clase…</p></div>`); }
-async function playerAnswer(j){
+async function playerAnswer(a){
   if(G.phase!=="question" || G.my[G.qi]!=null) return;
-  G.my[G.qi] = j; clearInterval(G.timer); paintWaiting();
-  try{ await FB.set(`games/${G.code}/answers/${G.qi}_${S.user.uid}`, {uid:S.user.uid, qi:G.qi, choice:j, at:FB.now()}); }
+  G.my[G.qi] = a; clearInterval(G.timer); paintWaiting();
+  const doc = {uid:S.user.uid, qi:G.qi, choice:a.choice, at:FB.now()};
+  if(a.val) doc.val = a.val; if(a.text!=null) doc.text = a.text;
+  try{ await FB.set(`games/${G.code}/answers/${G.qi}_${S.user.uid}`, doc); }
   catch(e){ paintWaiting("No ha llegado a tiempo"); }
 }
+function feedbackHTML(q, key, mine, extra){
+  const t = qType(q);
+  if(t==="poll") return `<div class="fb good">${M({size:"120px", anim:"cheer"})}<div class="big">${mine && !mine.timeout?"¡Voto registrado!":"Encuesta"}</div><div>Esta pregunta no cuenta para la nota.</div>${extra||""}</div>`;
+  const ok = isRight(t, key, mine);
+  return `<div class="fb ${ok?"good":"badf"}">${M({size:"120px", anim:ok?"cheer":"sad", mood:ok?"":"sad"})}<div class="big">${ok?"¡Correcto!":!mine||mine.timeout?"¡Se acabó el tiempo!":"No era eso"}</div>
+    ${ok?"":`<div>La respuesta correcta era:<br><b>${rightHTML(q, key)}</b></div>`}${extra||""}</div>`;
+}
 function playerReveal(r){
-  clearInterval(G.timer); if(!r) return; const q = G.questions[r.qi]; const mine = G.my[r.qi]; const ok = mine===r.correct;
-  Music.sfx(ok?"ok":"bad"); veil(.45);
-  setTimeout(()=>{ if(G && G.phase==="reveal") paint(`<div class="fb ${ok?"good":"badf"}">${M({size:"120px", anim:ok?"cheer":"sad", mood:ok?"":"sad"})}<div class="big">${ok?"¡Correcto!":mine==null||mine<0?"¡Se acabó el tiempo!":"No era esa"}</div>
-      <div>${ok?"¡Sigue así!":`La respuesta era: <b>${esc(q.answers[r.correct])}</b>`}</div><div>Llevas <b>${G.me.score||0}</b> puntos</div></div>`); }, 400);
+  clearInterval(G.timer); if(!r) return; const q = G.questions[r.qi]; const mine = G.my[r.qi]; const t = qType(q);
+  const ok = isRight(t, r, mine);
+  Music.sfx(t==="poll"||ok?"ok":"bad"); veil(.45);
+  setTimeout(()=>{ if(G && G.phase==="reveal") paint(feedbackHTML(q, r, mine, `<div>${ok?"¡Sigue así! ":""}Llevas <b>${G.me.score||0}</b> puntos</div>`)); }, 400);
 }
 function playerEnd(){
   stopGame(); Music.sfx("end"); veil(.35);
-  setTimeout(()=>{ const n = G.total, c = G.me.correct||0, g = gradeOf(c,n);
+  setTimeout(()=>{ const n = G.graded, c = G.me.correct||0, g = gradeOf(c,n);
+    if(!n){ paint(`<div class="center">${M({size:"150px", anim:"cheer"})}</div><h1 class="s-title">¡Gracias por participar!</h1><div class="center"><button class="s-btn" data-action="closestage">Salir</button></div>`); return; }
     paint(`<div class="center">${M({size:"150px", anim:g>=2?"cheer":"sad", mood:g>=2?"":"sad", trophy:g===4})}</div>
     <h1 class="s-title">${g>=2?"¡Bien hecho!":"¡A repasar un poco!"}</h1>
     <div class="joinbox"><div class="bigcode" style="font-size:4rem;letter-spacing:0">${c} / ${n}</div><p>aciertos · ${G.me.score||0} puntos</p>
@@ -754,29 +1095,27 @@ function playerEnd(){
 
 /* ---------- local preview for the teacher (nothing is saved) ---------- */
 function soloStart(quiz){
-  G = {mode:"solo", quiz, title:quiz.title, total:quiz.questions.length, custom:quiz.custom, qi:-1, phase:"q", score:0, correct:0, nick:"Vista previa"};
+  const play = buildPlay(quiz);
+  G = {mode:"solo", quiz, questions:play.pub, keys:play.keys, title:quiz.title, total:quiz.questions.length, graded:gradedCount(quiz.questions), custom:quiz.custom, qi:-1, phase:"q", score:0, correct:0, nick:"Vista previa"};
   openStage(quiz.custom); soloNext();
 }
 function soloNext(){
   G.qi++; if(G.qi >= G.total) return soloEnd();
-  const q = G.quiz.questions[G.qi]; G.phase="q"; G.t0 = Date.now(); veil(.82);
-  paint(`<div class="mid"><div class="timer" id="tm">${q.time}</div>${M({size:"80px"})}<span class="pill" style="background:var(--s-panel);border:1px solid var(--s-line);padding:6px 12px;border-radius:999px;font-weight:700">${G.score} pts</span></div>
-    <h1 class="s-title">${esc(q.text)}</h1>${q.img?imgTag(q.img, 'class="qimg" alt=""'):""}
-    <div class="answers">${q.answers.map((a,j)=>a?`<button class="answer a${j}" data-action="spick" data-j="${j}"><span class="lt">${"ABCD"[j]}</span>${esc(a)}</button>`:"").join("")}</div>`);
-  G.timer = setInterval(()=>{ const left=Math.max(0,Math.ceil(q.time-(Date.now()-G.t0)/1000)); const tm=$("#tm"); if(tm) tm.textContent=left; if(left<=0) soloAnswer(-1); }, 200);
+  const q = curQ(); G.phase="q"; G.t0 = Date.now(); veil(.82);
+  questionScreen(q, G.score);
+  G.timer = setInterval(()=>{ const left=Math.max(0,Math.ceil(q.time-(Date.now()-G.t0)/1000)); const tm=$("#tm"); if(tm) tm.textContent=left; if(left<=0) soloAnswer({timeout:true}); }, 200);
 }
-function soloAnswer(j){
+function soloAnswer(a){
   if(G.phase!=="q") return; clearInterval(G.timer); G.phase="fb";
-  const q = G.quiz.questions[G.qi]; const ok = j===q.correct; let p=0; if(ok){ p=pts(Date.now()-G.t0, q.time); G.score+=p; G.correct++; }
-  Music.sfx(ok?"ok":"bad"); veil(.45);
-  paint(`<div class="fb ${ok?"good":"badf"}">${M({size:"120px", anim:ok?"cheer":"sad", mood:ok?"":"sad"})}<div class="big">${ok?"¡Correcto!":j<0?"¡Se acabó el tiempo!":"No era esa"}</div>
-      <div>${ok?`+${p} puntos`:`La respuesta era: <b>${esc(q.answers[q.correct])}</b>`}</div></div>
+  const q = curQ(), t = qType(q), key = G.keys[G.qi]; const ok = isRight(t, key, a); let p=0; if(ok){ p=pts(Date.now()-G.t0, q.time); G.score+=p; G.correct++; }
+  Music.sfx(t==="poll"||ok?"ok":"bad"); veil(.45);
+  paint(`${feedbackHTML(q, key, a, ok?`<div>+${p} puntos</div>`:"")}
     <div class="center"><button class="s-btn" data-action="solonext">${G.qi+1<G.total?"Siguiente":"Ver resultado"}</button></div>`);
 }
 function soloEnd(){
-  G.phase="end"; Music.sfx("end"); veil(.35); const n=G.total, g=gradeOf(G.correct,n);
-  paint(`<div class="center">${M({size:"150px", anim:"cheer", trophy:g===4})}</div><h1 class="s-title">Vista previa terminada</h1>
-    <div class="joinbox"><div class="bigcode" style="font-size:4rem;letter-spacing:0">${G.correct} / ${n}</div><div style="font-size:1.3rem">${gradeHTML(g)}</div><p class="s-sub">En la vista previa no se guarda ninguna nota.</p></div>
+  G.phase="end"; Music.sfx("end"); veil(.35); const n=G.graded, g=gradeOf(G.correct,n);
+  paint(`<div class="center">${M({size:"150px", anim:"cheer", trophy:n&&g===4})}</div><h1 class="s-title">Vista previa terminada</h1>
+    <div class="joinbox"><div class="bigcode" style="font-size:4rem;letter-spacing:0">${G.correct} / ${n}</div>${n?`<div style="font-size:1.3rem">${gradeHTML(g)}</div>`:""}<p class="s-sub">En la vista previa no se guarda ninguna nota.</p></div>
     <div class="center"><button class="s-btn" data-action="closestage">Volver al editor</button></div>`);
 }
 
@@ -796,7 +1135,7 @@ document.addEventListener("click", e=>{
       if(S.view==="misnotas") run(loadRecords(["email","==",S.user.email]).then(render));
       break;
     case "new": S.draft = {id:genId(), title:"", materia:"", tema:"", curso:"1º ESO", custom:packCustom("pizarra"), questions:[newQuestion()], _isNew:true}; S.view="editor"; render(); break;
-    case "edit": { const q=JSON.parse(JSON.stringify(findQ())); q.questions.forEach(x=>{ while(x.answers.length<4) x.answers.push(""); }); S.draft=q; S.view="editor"; render(); window.scrollTo(0,0); break; }
+    case "edit": { const q=JSON.parse(JSON.stringify(findQ())); q.questions = q.questions.map(fillQ); S.draft=q; S.view="editor"; render(); window.scrollTo(0,0); break; }
     case "dup": { const q=JSON.parse(JSON.stringify(findQ())); q.id=genId(); q.title+=" (copia)"; run(saveQuiz(q).then(()=>{ quizzes.push(q); render(); }), "Quiz duplicado"); break; }
     case "host": run(hostStart(findQ())); break;
     case "cancel": Music.stop(); S.draft=null; S.view="quizzes"; render(); break;
@@ -814,6 +1153,16 @@ document.addEventListener("click", e=>{
     case "qup": case "qdown": { const i=+b.dataset.i, j=a==="qup"?i-1:i+1; const qs=S.draft.questions; [qs[i],qs[j]]=[qs[j],qs[i]]; render(); break; }
     case "qimgdel": S.draft.questions[+b.dataset.i].img=null; render(); break;
     case "correct": S.draft.questions[+b.dataset.i].correct=+b.dataset.j; render(); break;
+    case "mcorrect": { const c=S.draft.questions[+b.dataset.i].corrects, j=+b.dataset.j, k=c.indexOf(j); if(k>=0) c.splice(k,1); else c.push(j); render(); break; }
+    case "pairadd": { const q=S.draft.questions[+b.dataset.i]; if(q.pairs.length<LIMITS.match) q.pairs.push({l:"", r:"", img:null}); render(); break; }
+    case "pairdel": S.draft.questions[+b.dataset.i].pairs.splice(+b.dataset.k,1); render(); break;
+    case "pimgdel": S.draft.questions[+b.dataset.i].pairs[+b.dataset.k].img=null; render(); break;
+    case "itemadd": { const q=S.draft.questions[+b.dataset.i]; if(q.items.length<LIMITS.order) q.items.push(""); render(); break; }
+    case "itemdel": S.draft.questions[+b.dataset.i].items.splice(+b.dataset.k,1); render(); break;
+    case "itemup": case "itemdown": { const it=S.draft.questions[+b.dataset.i].items, k=+b.dataset.k, j=a==="itemup"?k-1:k+1; [it[k],it[j]]=[it[j],it[k]]; render(); break; }
+    case "accadd": { const q=S.draft.questions[+b.dataset.i]; if(q.accept.length<LIMITS.type) q.accept.push(""); render(); break; }
+    case "accdel": S.draft.questions[+b.dataset.i].accept.splice(+b.dataset.k,1); render(); break;
+    case "asktype": { readAsk(); const l=S.ask.types, t=b.dataset.v, k=l.indexOf(t); if(k>=0){ if(l.length>1) l.splice(k,1); else toast("Deja al menos un tipo de pregunta."); } else l.push(t); render(); break; }
     case "palette": ambTarget().palette=b.dataset.v; if(S.view==="entrada") save(); render(); break;
     case "emojidel": { const c=ambTarget(); const l=emojiList(c.emojis); l.splice(+b.dataset.i,1); c.emojis=l.join(""); if(S.view==="entrada") save(); render(); break; }
     case "emocat": S.emoCat=b.dataset.v; render(); break;
@@ -830,7 +1179,7 @@ document.addEventListener("click", e=>{
       window.open("https://claude.ai/new?q="+encodeURIComponent(askPrompt(a)), "_blank", "noopener"); break; }
     case "impexample": S.importText = IMPORT_EXAMPLE; render(); break;
     case "doimport": { const r=parseImport(S.importText); if(r.error) break; const q=r.quiz;
-      S.draft = {id:genId(), title:q.title||"Quiz importado", materia:q.materia||"Sin materia", tema:q.tema||"General", curso:q.curso||"1º ESO", custom:packCustom("pizarra"), questions:q.questions.map(x=>({...x, img:null})), _isNew:true};
+      S.draft = {id:genId(), title:q.title||"Quiz importado", materia:q.materia||"Sin materia", tema:q.tema||"General", curso:q.curso||"1º ESO", custom:packCustom("pizarra"), questions:q.questions.map(x=>fillQ({...x, img:null})), _isNew:true};
       S.view="editor"; S.importText=null; render(); window.scrollTo(0,0); toast("Revisa el quiz y pulsa Guardar"); break; }
     case "ntab": S.notasTab=b.dataset.v; render(); break;
     case "addgroup": { const n=($("#newgroup").value||"").trim().replace(/\s+/g," "); if(!n) break; if(settings.groups.some(g=>g.toLowerCase()===n.toLowerCase())){ toast("Ese grupo ya existe"); break; } settings.groups.push(n); save(); render(); toast("Grupo añadido"); break; }
@@ -879,8 +1228,12 @@ document.addEventListener("click", e=>{
     case "hostskip": run(hostReveal()); break;
     case "hostnext": run(hostNext()); break;
     case "gonotas": closeStage(); S.view="notas"; S.notasTab="partida"; render(); run(loadRecords(["owner","==",S.user.uid]).then(render)); break;
-    case "pick": playerAnswer(+b.dataset.j); break;
-    case "spick": soloAnswer(+b.dataset.j); break;
+    case "pick": submitAnswer({choice:+b.dataset.j}); break;
+    case "mpick": selTap(a, +b.dataset.j); break;
+    case "opick": case "mright": selTap(a, +b.dataset.k); break;
+    case "oreset": selTap(a, 0); break;
+    case "mleft": selTap(a, +b.dataset.i); break;
+    case "send": sendAnswer(); break;
     case "solonext": soloNext(); break;
     case "gomisnotas": closeStage(); S.view="misnotas"; render(); run(loadRecords(["email","==",S.user.email]).then(render)); break;
   }
@@ -903,6 +1256,7 @@ document.addEventListener("change", e=>{
   if(t.dataset.recgrupo!==undefined){ const r = records.find(x=>x.id===t.dataset.recgrupo); if(r){ const g=t.value;
     run(FB.batch(r.ids.map(id=>({type:"update", path:"results/"+id, data:{grupo:g}}))).then(()=>{ r.grupo=g; render(); }), "Partida movida a "+g); } }
   if(t.dataset.amb && t.tagName==="SELECT"){ ambTarget()[t.dataset.amb]=t.value; if(t.dataset.amb==="music") Music.stop(); if(S.view==="entrada") save(); render(); }
+  if(t.dataset.qtype!==undefined && S.draft){ const q=S.draft.questions[+t.dataset.qtype]; q.type=t.value; fillQ(q); if(t.value==="type" && q.time<30) q.time=30; render(); }
   if(t.dataset.entrysrc!==undefined){ settings.entrySrc=t.value; save(); render(); }
   if(t.dataset.upload==="song" && t.files && t.files[0]){
     const f = t.files[0]; t.value = "";
@@ -912,17 +1266,18 @@ document.addEventListener("change", e=>{
   if(t.dataset.upload && t.files && t.files[0]){
     const f = t.files[0], kind = t.dataset.upload;
     const apply = url=>{ const c=ambTarget();
-      if(kind==="bg"){ c.bg=url; c.scene="photo"; } else if(kind==="mascot"){ c.mascotImg=url; c.costume="own"; } else S.draft.questions[+t.dataset.i].img=url;
+      if(kind==="bg"){ c.bg=url; c.scene="photo"; } else if(kind==="mascot"){ c.mascotImg=url; c.costume="own"; } else if(kind==="pimg") S.draft.questions[+t.dataset.i].pairs[+t.dataset.k].img=url; else S.draft.questions[+t.dataset.i].img=url;
       if(S.view==="entrada") save(); render(); };
     t.value = "";
     if(f.type==="image/gif" || /\.gif$/i.test(f.name)) run(uploadMedia(f).then(apply), "GIF subido");   // animated: stored as is
-    else readImage(f, kind==="bg"?1200:kind==="mascot"?500:700, apply);
+    else readImage(f, kind==="bg"?1200:kind==="mascot"?500:kind==="pimg"?360:700, apply);
   }
 });
 document.addEventListener("keydown", e=>{
   if(e.key==="Enter" && e.target.id==="nick"){ $('[data-action="play"]').click(); }
   if(e.key==="Enter" && e.target.id==="newgroup"){ $('[data-action="addgroup"]').click(); }
   if(e.key==="Enter" && e.target.id==="rengroup"){ $('[data-action="dorename"]').click(); }
+  if(e.key==="Enter" && e.target.id==="typein"){ e.preventDefault(); sendAnswer(); }
   if(e.key==="Enter" && e.target.id==="code"){ $('[data-action="join"]').click(); }
 });
 function ambTarget(){ return S.view==="editor" && S.draft ? S.draft.custom : settings.entry; }

@@ -8,6 +8,65 @@ App de quiz en clase para el INS Sicília: partidas con código o enlace para Go
 - **Alumnado**: entra solo con su cuenta `@iesicilia.cat`, escribe el código (o abre el enlace), elige un nombre de jugador sin emojis y juega desde su móvil. En "Mis notas" solo ve las suyas.
 - **Nota**: de 1 a 4 según el porcentaje de aciertos (por defecto: menos del 50 % = 1, 50 % = 2, 70 % = 3, 90 % = 4). La rapidez solo cuenta para el ranking.
 
+## Tipos de pregunta
+
+En el editor, cada pregunta tiene un desplegable para elegir su tipo:
+
+| Tipo | Cómo juega el alumno | Cuenta para la nota |
+|---|---|---|
+| 🔷 4 opciones | Toca una respuesta | Sí |
+| ✅ Verdadero o falso | Toca Verdadero o Falso | Sí |
+| ☑️ Varias correctas | Toca todas las correctas y pulsa Enviar (acierto solo si marca todas y ninguna incorrecta) | Sí |
+| 🔗 Relacionar | Toca un concepto y después su pareja. El concepto puede ser una imagen | Sí |
+| 🔢 Ordenar | Toca los elementos en orden | Sí |
+| ⌨️ Escribir la respuesta | Escribe la respuesta (no importan mayúsculas, acentos ni signos) | Sí |
+| 📊 Encuesta | Vota una opción | No |
+
+La nota de 1 a 4 se calcula sobre las preguntas que cuentan (las encuestas no).
+
+## Formato para importar
+
+Los quizzes antiguos siguen valiendo tal cual. Cada pregunta en una línea y debajo sus respuestas (`*` correcta, `-` incorrecta):
+
+```
+1. Pregunta de 4 opciones
+* correcta
+- incorrecta
+- incorrecta
+
+2. El Sol es una estrella.
+* Verdadero
+- Falso
+
+3. ¿Cuáles son planetas rocosos?
+* Mercurio
+* Marte
+- Júpiter
+
+4. Relaciona cada planeta con su descripción
+Tipo: relacionar
+- Marte = El planeta rojo
+- Saturno = Tiene grandes anillos
+
+5. Ordena del más cercano al más lejano
+Tipo: ordenar
+- Mercurio
+- Venus
+- Tierra
+
+6. ¿Cómo se llama el satélite de la Tierra?
+Tipo: escribir
+* Luna
+* La Luna
+
+7. ¿Qué planeta te gustaría visitar?
+Tipo: encuesta
+- Marte
+- Saturno
+```
+
+Verdadero/falso y varias correctas se detectan solos. Las imágenes de «Relacionar» se añaden después en el editor.
+
 ## Archivos
 
 | Archivo | Para qué sirve |
