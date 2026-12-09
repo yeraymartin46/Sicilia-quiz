@@ -314,6 +314,7 @@ ul.fmt{margin:0;padding-left:18px;display:flex;flex-direction:column;gap:5px;fon
 .place{font-size:.78rem;background:var(--surface-2);border-radius:999px;padding:3px 9px;color:var(--muted);font-weight:600}
 .g-peek{padding:0 16px 14px 42px;font-size:.88rem;display:flex;flex-direction:column;gap:3px}
 .gbox.open .g-peek{display:none}
+.place .pl-x{border:0;background:transparent;color:var(--bad);font-weight:700;padding:0 0 0 4px;cursor:pointer}
 /* ===== Short, wide screens (Chromebooks ~1366x768 / 1280x800): the whole question fits without scrolling ===== */
 @media (max-height:820px) and (min-width:621px){
   #stage{padding-top:calc(env(safe-area-inset-top,0px) + 10px);padding-bottom:calc(env(safe-area-inset-bottom,0px) + 10px)}

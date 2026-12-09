@@ -318,6 +318,7 @@ function viewEditor(){
           <datalist id="dl-materias">${[...new Set(quizzes.map(q=>q.materia))].map(m=>`<option value="${esc(m)}">`).join("")}</datalist>
           <datalist id="dl-cursos"><option value="1º ESO"><option value="2º ESO"><option value="3º ESO"><option value="4º ESO"></datalist>
         </div>
+        ${classifyHTML(d)}
         ${qs}
         <div class="panel stack" style="gap:8px"><span class="label">Añadir pregunta</span>
           <div class="row" style="gap:6px">${ADD_TYPES.map(t=>`<button class="btn small" data-action="qadd" data-v="${t}">+ ${QTYPES[t].icon} ${QTYPES[t].name}</button>`).join("")}</div>
@@ -329,6 +330,23 @@ function viewEditor(){
         ${ambEditorHTML(d.custom, "quiz")}
       </aside>
     </div></div>`;
+}
+// Panel del editor: en qué grupos y temas está este quiz
+function classifyHTML(d){
+  const places = []; settings.groups.forEach(g=>(settings.org[g]||[]).forEach(t=>{ if(t.quizzes.includes(d.id)) places.push({g, t}); }));
+  if(!settings.groups.includes(S.clsG)) S.clsG = settings.groups[0] || "";
+  const temas = S.clsG ? (settings.org[S.clsG]||[]) : [];
+  if(S.clsT!=="new" && !temas.some(t=>t.id===S.clsT)) S.clsT = temas[0]?.id || "new";
+  return `<div class="panel stack" style="gap:10px"><span class="label">Grupos y temas de este quiz</span>
+    ${places.length?`<div class="row" style="gap:6px">${places.map(({g,t})=>`<span class="place">📁 ${esc(g)} › ${esc(t.name)}
+      <button class="pl-x" data-action="untema" data-id="${d.id}" data-v="${esc(g)}" data-t="${t.id}" aria-label="Quitar de ${esc(g)} › ${esc(t.name)}">✕</button></span>`).join("")}</div>`
+      : `<p class="hint" style="margin:0">Este quiz todavía no está en ningún grupo. Elige el grupo y el tema y pulsa «Añadir».</p>`}
+    ${settings.groups.length?`<div class="row" style="gap:8px">
+      <select class="inp" style="width:auto" data-clsg aria-label="Grupo">${settings.groups.map(g=>`<option ${g===S.clsG?"selected":""}>${esc(g)}</option>`).join("")}</select>
+      <select class="inp" style="width:auto" data-clst aria-label="Tema">${temas.map(t=>`<option value="${t.id}" ${t.id===S.clsT?"selected":""}>📁 ${esc(t.name)}</option>`).join("")}<option value="new" ${S.clsT==="new"?"selected":""}>➕ Tema nuevo…</option></select>
+      ${S.clsT==="new"?`<input id="clsnewtema" class="inp" style="flex:1;min-width:150px" maxlength="40" placeholder="Nombre del tema nuevo" value="${esc(d.tema||"")}">`:""}
+      <button class="btn primary small" data-action="clsadd">Añadir</button></div>`
+      : `<p class="hint">Primero crea un grupo en la pestaña Grupos.</p>`}</div>`;
 }
 function setPath(obj, path, val){ const p = path.split("."); let o = obj; for(let i=0;i<p.length-1;i++) o = o[p[i]]; o[p[p.length-1]] = val; }
 function readImage(file, maxW, cb){
@@ -1257,6 +1275,12 @@ document.addEventListener("click", e=>{
     case "temaup": case "temadown": { const L=temasOf(b.dataset.v), i=L.findIndex(t=>t.id===b.dataset.t), j=i+(a==="temaup"?-1:1);
       if(i>=0 && j>=0 && j<L.length){ [L[i],L[j]]=[L[j],L[i]]; save(); render(); } break; }
     case "untema": { const t=temasOf(b.dataset.v).find(x=>x.id===b.dataset.t); if(t){ t.quizzes=t.quizzes.filter(x=>x!==id); save(); render(); } break; }
+    case "clsadd": { const g=S.clsG, qid=S.draft.id; if(!g) break; let t;
+      if(S.clsT==="new"){ const n=cleanName($("#clsnewtema")?.value); if(!n){ $("#clsnewtema")?.focus(); toast("Escribe el nombre del tema"); break; }
+        t = temasOf(g).find(x=>x.name.toLowerCase()===n.toLowerCase()) || (temasOf(g).push({id:"t-"+uid(), name:n, quizzes:[]}), temasOf(g)[temasOf(g).length-1]); S.clsT=t.id; }
+      else t = temasOf(g).find(x=>x.id===S.clsT);
+      if(!t) break; if(t.quizzes.includes(qid)){ toast("Ya está en ese tema"); break; }
+      t.quizzes.push(qid); save(); render(); toast(`Añadido a ${g} › ${t.name}`); break; }
     case "hostg": settings.lastGroup=b.dataset.v; run(hostStart(findQ())); break;
     case "rengroup": S.renaming=b.dataset.v; S.delG=null; render(); setTimeout(()=>$("#rengroup")?.focus(),30); break;
     case "cancelrename": S.renaming=null; render(); break;
@@ -1323,6 +1347,8 @@ document.addEventListener("input", e=>{
   if(t.id==="code"){ t.value=t.value.replace(/\D/g,"").slice(0,6); }
 });
 document.addEventListener("change", e=>{
+  if(e.target.dataset.clsg!==undefined){ S.clsG=e.target.value; S.clsT=""; render(); return; }
+  if(e.target.dataset.clst!==undefined){ S.clsT=e.target.value; render(); if(S.clsT==="new") setTimeout(()=>$("#clsnewtema")?.focus(),30); return; }
   if(e.target.dataset.moveq && e.target.value){ const t=temasOf(e.target.dataset.v).find(x=>x.id===e.target.value);
     if(t && !t.quizzes.includes(e.target.dataset.moveq)){ t.quizzes.push(e.target.dataset.moveq); save(); render(); toast("Quiz añadido a «"+t.name+"»"); } return; }
   if(e.target.dataset.addq!==undefined && e.target.value){ const t=temasOf(e.target.dataset.v).find(x=>x.id===e.target.dataset.t);
@@ -1372,6 +1398,7 @@ document.addEventListener("keydown", e=>{
   if(!/^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName) && answerKey(e)){ e.preventDefault(); return; }
   if(e.key==="Enter" && e.target.id==="nick"){ $('[data-action="play"]').click(); }
   if(e.key==="Enter" && e.target.id==="newgroup"){ $('[data-action="addgroup"]').click(); }
+  if(e.key==="Enter" && e.target.id==="clsnewtema"){ $('[data-action="clsadd"]').click(); }
   if(e.key==="Enter" && e.target.id==="newtema"){ $('[data-action="addtema"]').click(); }
   if(e.key==="Enter" && e.target.id==="rentema"){ $('[data-action="dorentema"]').click(); }
   if(e.key==="Enter" && e.target.id==="rengroup"){ $('[data-action="dorename"]').click(); }
