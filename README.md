@@ -20,9 +20,8 @@ En el editor, cada pregunta tiene un desplegable para elegir su tipo:
 | 🔗 Relacionar | Toca un concepto y después su pareja. El concepto puede ser una imagen | Sí |
 | 🔢 Ordenar | Toca los elementos en orden | Sí |
 | ⌨️ Escribir la respuesta | Escribe la respuesta (no importan mayúsculas, acentos ni signos) | Sí |
-| 📊 Encuesta | Vota una opción | No |
 
-La nota de 1 a 4 se calcula sobre las preguntas que cuentan (las encuestas no).
+En un mismo quiz se pueden mezclar todos los tipos.
 
 ## Formato para importar
 
@@ -59,10 +58,6 @@ Tipo: escribir
 * Luna
 * La Luna
 
-7. ¿Qué planeta te gustaría visitar?
-Tipo: encuesta
-- Marte
-- Saturno
 ```
 
 Verdadero/falso y varias correctas se detectan solos. Las imágenes de «Relacionar» se añaden después en el editor.
