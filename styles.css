@@ -312,3 +312,5 @@ ul.fmt{margin:0;padding-left:18px;display:flex;flex-direction:column;gap:5px;fon
 .g-del{border:2px solid var(--bad);border-radius:12px;padding:12px;display:flex;flex-direction:column;gap:8px}
 .g-foot{border-top:1px solid var(--line);padding-top:10px;gap:6px}
 .place{font-size:.78rem;background:var(--surface-2);border-radius:999px;padding:3px 9px;color:var(--muted);font-weight:600}
+.g-peek{padding:0 16px 14px 42px;font-size:.88rem;display:flex;flex-direction:column;gap:3px}
+.gbox.open .g-peek{display:none}
