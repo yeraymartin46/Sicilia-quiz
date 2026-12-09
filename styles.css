@@ -336,3 +336,5 @@ ul.fmt{margin:0;padding-left:18px;display:flex;flex-direction:column;gap:5px;fon
 /* keyboard hint for answering with number keys */
 .keyhint{text-align:center;font-size:.85rem;opacity:.65}
 @media (pointer:coarse){.keyhint{display:none}}
+.f2{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:12px}
+.sub-h{font-size:1rem;margin:6px 0 10px;color:var(--muted)}

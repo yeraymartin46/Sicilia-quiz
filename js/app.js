@@ -70,7 +70,7 @@ const LETTERS = (t,j) => t==="tf" ? ["✔","✖"][j] : "ABCD"[j];
 let FB = null;              // Firebase helpers (from fb.js)
 let quizzes = [];           // teacher's quizzes
 let records = [];           // grouped results
-const S = { view:"", draft:null, user:null, isTeacher:false, role:"alu", notasTab:"grupo", filt:{materia:"",tema:"",grupo:""}, importText:null, joinErr:"", bandsN:10, loading:true, prefill:"", game:null, ask:{tema:"",materia:"",curso:"",n:"10",lang:"castellano",extra:"",types:["quiz","tf","multi","match","order","type"]} };
+const S = { qview:(()=>{ try{ return localStorage.getItem("qview")||"materia"; }catch(e){ return "materia"; } })(), view:"", draft:null, user:null, isTeacher:false, role:"alu", notasTab:"grupo", filt:{materia:"",tema:"",grupo:""}, importText:null, joinErr:"", bandsN:10, loading:true, prefill:"", game:null, ask:{tema:"",materia:"",curso:"",n:"10",lang:"castellano",extra:"",types:["quiz","tf","multi","match","order","type"]} };
 const PROF_TABS = [["quizzes","Mis quizzes"],["importar","Crear con IA / importar"],["notas","Notas"],["grupos","Grupos"],["entrada","Pantalla de entrada"],["ajustes","Escala de notas"]];
 const ALU_TABS = [["entrar","Entrar en partida"],["misnotas","Mis notas"]];
 const ts = v => v && v.toDate ? v.toDate().toISOString() : (typeof v === "string" ? v : new Date().toISOString());
@@ -219,22 +219,47 @@ const SAMPLE_QUIZZES = [
 
 
 /* ---------- teacher: quiz list ---------- */
+function quizCard(q){
+  return `<article class="card"><div class="cov">${sceneHTML(q.custom)}${mascotHTML(q.custom,{size:"78px",anim:"none"})}<span class="cov-name">${esc(packName(q.custom))}</span></div>
+    <div class="body"><div class="row" style="gap:6px"><span class="chip">${esc(q.materia||"Sin materia")}</span></div>
+      <h3>${esc(q.title)}</h3>
+      ${placesOf(q.id).length?`<div class="row" style="gap:6px">${placesOf(q.id).map(([g,t])=>`<span class="place">📁 ${esc(g)} › ${esc(t)}</span>`).join("")}</div>`:""}
+      <p class="meta">${esc(q.tema)} · ${q.questions.length} preguntas · ${PRESETS[q.custom.music]?.name||"Música propia"}</p></div>
+    <div class="actions"><button class="btn primary small" data-action="host" data-id="${q.id}">Lanzar partida</button>
+      <button class="btn small" data-action="edit" data-id="${q.id}">Editar</button>
+      <button class="btn small ghost" data-action="dup" data-id="${q.id}">Duplicar</button></div>
+  </article>`;
+}
 function viewQuizzes(){
+  const mode = S.qview || "materia";
+  const sec = (title, count, list, sub="") => `<div class="group-h"><h2>${title}</h2><span class="count">${count}</span></div>${sub}<div class="grid">${list.map(quizCard).join("")}</div>`;
+  const n = k => `${k} ${k===1?"quiz":"quizzes"}`;
+  let body = "";
+  if(mode==="materia"){
+    const by = {}; quizzes.forEach(q=>(by[(q.materia||"").trim()||"Sin materia"] ||= []).push(q));
+    const names = Object.keys(by).sort((a,b)=>a==="Sin materia"?1:b==="Sin materia"?-1:a.localeCompare(b));
+    body = names.map(m=>{ const temas = {}; by[m].forEach(q=>(temas[(q.tema||"").trim()||"Sin tema"] ||= []).push(q));
+      return `<div class="group-h"><h2>📚 ${esc(m)}</h2><span class="count">${n(by[m].length)}</span></div>`+
+        Object.keys(temas).sort().map(t=>`<h3 class="sub-h">${esc(t)}</h3><div class="grid">${temas[t].map(quizCard).join("")}</div>`).join(""); }).join("");
+  } else if(mode==="grupo"){
+    const used = new Set();
+    body = settings.groups.map(g=>{ const ts=(settings.org[g]||[]).map(t=>({name:t.name, list:t.quizzes.map(id=>quizzes.find(q=>q.id===id)).filter(Boolean)})).filter(t=>t.list.length);
+      ts.forEach(t=>t.list.forEach(q=>used.add(q.id))); if(!ts.length) return "";
+      return `<div class="group-h"><h2>👥 ${esc(g)}</h2><span class="count">${n(new Set(ts.flatMap(t=>t.list.map(q=>q.id))).size)}</span></div>`+
+        ts.map(t=>`<h3 class="sub-h">📁 ${esc(t.name)}</h3><div class="grid">${t.list.map(quizCard).join("")}</div>`).join(""); }).join("");
+    const rest = quizzes.filter(q=>!used.has(q.id));
+    if(rest.length) body += sec("Sin grupo", n(rest.length), rest, `<p class="hint" style="margin:-4px 0 10px">Ábrelos con «Editar» y usa «Grupos y temas de este quiz», o hazlo desde la pestaña Grupos.</p>`);
+  } else body = `<div class="grid">${quizzes.map(quizCard).join("")}</div>`;
   return `<div class="stack">
     <div class="row"><div><h1>Mis quizzes</h1><p class="muted">Lanza una partida para que tus alumnos entren con el código, o edita las preguntas y la ambientación.</p></div><div class="spacer"></div>
       <button class="btn" data-action="tab" data-v="importar">Crear con IA / importar</button>
       <button class="btn primary" data-action="new">+ Nuevo quiz</button></div>
-    ${quizzes.length?"":`<div class="panel stack center" style="align-items:center"><h3>Todavía no tienes quizzes</h3><p class="muted">Crea uno nuevo, impórtalo desde texto o empieza con tres de ejemplo.</p><button class="btn" data-action="seed">Añadir 3 quizzes de ejemplo</button></div>`}
-    <div class="grid">${quizzes.map(q=>`
-      <article class="card"><div class="cov">${sceneHTML(q.custom)}${mascotHTML(q.custom,{size:"78px",anim:"none"})}<span class="cov-name">${esc(packName(q.custom))}</span></div>
-        <div class="body"><div class="row" style="gap:6px"><span class="chip">${esc(q.materia)}</span><span class="chip">${esc(q.curso)}</span></div>
-          <h3>${esc(q.title)}</h3>
-          ${placesOf(q.id).length?`<div class="row" style="gap:6px">${placesOf(q.id).map(([g,t])=>`<span class="place">📁 ${esc(g)} › ${esc(t)}</span>`).join("")}</div>`:""}
-          <p class="meta">${esc(q.tema)} · ${q.questions.length} preguntas · ${PRESETS[q.custom.music]?.name||"Música propia"}</p></div>
-        <div class="actions"><button class="btn primary small" data-action="host" data-id="${q.id}">Lanzar partida</button>
-          <button class="btn small" data-action="edit" data-id="${q.id}">Editar</button>
-          <button class="btn small ghost" data-action="dup" data-id="${q.id}">Duplicar</button></div>
-      </article>`).join("")}</div></div>`;
+    ${quizzes.length?`<div class="row"><span class="label" style="margin:0">Ordenar</span><div class="seg">
+      <button data-action="qview" data-v="materia" aria-pressed="${mode==="materia"}">Por materia</button>
+      <button data-action="qview" data-v="grupo" aria-pressed="${mode==="grupo"}">Por grupo</button>
+      <button data-action="qview" data-v="todos" aria-pressed="${mode==="todos"}">Todos</button></div></div>`
+      :`<div class="panel stack center" style="align-items:center"><h3>Todavía no tienes quizzes</h3><p class="muted">Crea uno nuevo, impórtalo desde texto o empieza con tres de ejemplo.</p><button class="btn" data-action="seed">Añadir 3 quizzes de ejemplo</button></div>`}
+    ${body}</div>`;
 }
 
 /* ---------- teacher: editor ---------- */
@@ -310,12 +335,9 @@ function viewEditor(){
       <div class="stack">
         <div class="panel stack">
           <div class="field"><span class="label">Título</span><input data-bind="title" value="${esc(d.title)}" placeholder="Ej.: Repaso de fracciones"></div>
-          <div class="f3">
+          <div class="f2">
             <div class="field"><span class="label">Materia</span><input data-bind="materia" value="${esc(d.materia)}" list="dl-materias"></div>
             <div class="field"><span class="label">Tema</span><input data-bind="tema" value="${esc(d.tema)}"></div>
-            <div class="field"><span class="label">Curso o grupo</span><select class="inp" data-bind="curso">${(()=>{ const C=["1º ESO","2º ESO","3º ESO","4º ESO"], extra = d.curso && !C.includes(d.curso) && !settings.groups.includes(d.curso) ? [d.curso] : [];
-              const o = v => `<option value="${esc(v)}" ${v===d.curso?"selected":""}>${esc(v)}</option>`;
-              return `${settings.groups.length?`<optgroup label="Mis grupos">${settings.groups.map(o).join("")}</optgroup>`:""}<optgroup label="Cursos">${[...C, ...extra].map(o).join("")}</optgroup>`; })()}</select></div>
           </div>
           <datalist id="dl-materias">${[...new Set(quizzes.map(q=>q.materia))].map(m=>`<option value="${esc(m)}">`).join("")}</datalist>
           <datalist id="dl-cursos"><option value="1º ESO"><option value="2º ESO"><option value="3º ESO"><option value="4º ESO"></datalist>
@@ -1308,6 +1330,7 @@ document.addEventListener("click", e=>{
       if(!t) break; if(t.quizzes.includes(qid)){ toast("Ya está en ese tema"); break; }
       t.quizzes.push(qid); save(); render(); toast(`Añadido a ${g} › ${t.name}`); break; }
     case "xlsgroup": run(groupSheet(b.dataset.v)); break;
+    case "qview": S.qview=b.dataset.v; try{ localStorage.setItem("qview", S.qview); }catch(e){} render(); break;
     case "hostg": settings.lastGroup=b.dataset.v; run(hostStart(findQ())); break;
     case "rengroup": S.renaming=b.dataset.v; S.delG=null; render(); setTimeout(()=>$("#rengroup")?.focus(),30); break;
     case "cancelrename": S.renaming=null; render(); break;
@@ -1381,12 +1404,6 @@ document.addEventListener("change", e=>{
   if(e.target.dataset.addq!==undefined && e.target.value){ const t=temasOf(e.target.dataset.v).find(x=>x.id===e.target.dataset.t);
     if(t && !t.quizzes.includes(e.target.value)){ t.quizzes.push(e.target.value); save(); render(); toast("Quiz añadido al tema"); } return; }
   const t = e.target;
-  if(t.dataset.bind==="curso" && S.draft && settings.groups.includes(t.value)){ // elegir un grupo como curso lo clasifica en ese grupo
-    const g=t.value, qid=S.draft.id;
-    if(!(settings.org[g]||[]).some(x=>x.quizzes.includes(qid))){ const n=cleanName(S.draft.tema)||"General";
-      const tm = temasOf(g).find(x=>x.name.toLowerCase()===n.toLowerCase()) || (temasOf(g).push({id:"t-"+uid(), name:n, quizzes:[]}), temasOf(g)[temasOf(g).length-1]);
-      tm.quizzes.push(qid); save(); toast(`Añadido al grupo ${g} › ${tm.name}`); }
-    S.clsG=g; render(); return; }
   if(t.dataset.filt){ S.filt[t.dataset.filt]=t.value; if(t.dataset.filt==="materia") S.filt.tema=""; render(); }
   if(t.dataset.band!==undefined || t.dataset.bandsn!==undefined){ render(); }
   if(t.dataset.grupo!==undefined && G){ G.grupo=t.value; settings.lastGroup=t.value; save(); FB.update("games/"+G.code, {grupo:t.value}).catch(()=>{}); }
