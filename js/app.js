@@ -3,7 +3,7 @@
 const GRADE_LABEL = {1:"NA",2:"AS",3:"AN",4:"AE"};
 const GRADE_NAME = {1:"No assolit",2:"Assoliment satisfactori",3:"Assoliment notable",4:"Assoliment excel·lent"};
 const DEFAULT_GROUPS = ["1r ESO A","1r ESO B","1r ESO C","2n ESO A","2n ESO B","2n ESO C","3r ESO A","3r ESO B","4t ESO A","4t ESO B"];
-let settings = {bands:[50,70,90], entry:packCustom("pinas"), entrySrc:"own", groups:[...DEFAULT_GROUPS], lastGroup:""};
+let settings = {bands:[50,70,90], entry:packCustom("pinas"), entrySrc:"own", groups:[...DEFAULT_GROUPS], lastGroup:"", org:{}}; // org: {grupo: [{id, name, quizzes:[quizId]}]} (temas de cada grupo)
 function gradeOf(correct, total){
   const pct = total ? correct/total*100 : 0; const b = settings.bands;
   return pct >= b[2] ? 4 : pct >= b[1] ? 3 : pct >= b[0] ? 2 : 1;
@@ -78,12 +78,12 @@ const ts = v => v && v.toDate ? v.toDate().toISOString() : (typeof v === "string
 async function loadSettings(){
   const g = await FB.get("settings/grading"); if(g && Array.isArray(g.bands)) settings.bands = g.bands;
   const e = await FB.get("settings/entry"); if(e && (e.custom || e.own)){ settings.entry = normCustom(e.custom || e.own); settings.entrySrc = e.src || "own"; }
-  const gr = await FB.get("settings/groups"); if(gr && Array.isArray(gr.list)){ settings.groups = gr.list; settings.lastGroup = gr.last || ""; }
+  const gr = await FB.get("settings/groups"); if(gr && Array.isArray(gr.list)){ settings.groups = gr.list; settings.lastGroup = gr.last || ""; settings.org = (gr.org && typeof gr.org==="object") ? gr.org : {}; }
 }
 async function saveSettings(){
   if(!S.isTeacher) return;
   await FB.set("settings/grading", {bands:settings.bands});
-  await FB.set("settings/groups", {list:settings.groups, last:settings.lastGroup||""});
+  await FB.set("settings/groups", {list:settings.groups, last:settings.lastGroup||"", org:settings.org||{}});
   const q = settings.entrySrc!=="own" ? quizzes.find(x=>x.id===settings.entrySrc) : null;
   // students can't read quizzes, so we store the resolved look of the entry screen here
   await FB.set("settings/entry", {src:settings.entrySrc, own:settings.entry, custom: q ? q.custom : null}); // no duplicate copy: keeps the document small enough for GIFs
@@ -226,6 +226,7 @@ function viewQuizzes(){
       <article class="card"><div class="cov">${sceneHTML(q.custom)}${mascotHTML(q.custom,{size:"78px",anim:"none"})}<span class="cov-name">${esc(packName(q.custom))}</span></div>
         <div class="body"><div class="row" style="gap:6px"><span class="chip">${esc(q.materia)}</span><span class="chip">${esc(q.curso)}</span></div>
           <h3>${esc(q.title)}</h3>
+          ${placesOf(q.id).length?`<div class="row" style="gap:6px">${placesOf(q.id).map(([g,t])=>`<span class="place">📁 ${esc(g)} › ${esc(t)}</span>`).join("")}</div>`:""}
           <p class="meta">${esc(q.tema)} · ${q.questions.length} preguntas · ${PRESETS[q.custom.music]?.name||"Música propia"}</p></div>
         <div class="actions"><button class="btn primary small" data-action="host" data-id="${q.id}">Lanzar partida</button>
           <button class="btn small" data-action="edit" data-id="${q.id}">Editar</button>
@@ -677,20 +678,69 @@ function viewNotas(){
     </div>
     ${body}</div>`;
 }
+/* ---------- teacher: groups, each one with its temas and quizzes ---------- */
+const temasOf = g => (settings.org[g] ||= []);
+function placesOf(qid){ const out=[]; settings.groups.forEach(g=>(settings.org[g]||[]).forEach(t=>{ if(t.quizzes.includes(qid)) out.push([g,t.name]); })); return out; }
+const cleanName = v => String(v||"").trim().replace(/\s+/g," ");
 function viewGrupos(){
   const used = g => records.filter(r=>r.grupo===g);
-  const extra = [...new Set(records.map(r=>r.grupo))].filter(g=>!settings.groups.includes(g));
-  return `<div class="stack" style="max-width:820px">
-    <div><h1>Grupos</h1><p class="muted">Tus grupos clase. Al lanzar una partida eliges el grupo que juega, y así ves los resultados de cada grupo por separado aunque jueguen el mismo quiz.</p></div>
+  const qById = id => quizzes.find(q=>q.id===id);
+  const groupBox = g => {
+    const st = groupStats(used(g)), temas = temasOf(g), open = S.openG===g;
+    const nQ = new Set(temas.flatMap(t=>t.quizzes.filter(qById))).size;
+    const head = `<button class="g-head" data-action="gopen" data-v="${esc(g)}" aria-expanded="${open}">
+        <span class="g-arrow" aria-hidden="true">${open?"▾":"▸"}</span><b class="g-name">${esc(g)}</b>
+        <span class="muted g-count">${temas.length} ${temas.length===1?"tema":"temas"} · ${nQ} ${nQ===1?"quiz":"quizzes"} · ${st.partidas} ${st.partidas===1?"partida":"partidas"}</span>
+        <span class="spacer"></span>${st.media!=null?gradeAvgHTML(st.media):""}</button>`;
+    if(!open) return `<div class="gbox">${head}</div>`;
+    const delBox = S.delG===g ? `<div class="g-del"><b>¿Eliminar el grupo «${esc(g)}»?</b>
+        <p class="hint">Se borran también sus temas. Tus quizzes <b>no</b> se borran: siguen en «Mis quizzes».</p>
+        <div class="row">${st.partidas
+          ? `<button class="btn" data-action="dodelgroup" data-v="${esc(g)}">Eliminar el grupo y conservar sus notas</button>
+             <button class="btn danger" data-action="dodelgroupnotes" data-v="${esc(g)}">Eliminar el grupo y ${st.partidas===1?"su partida":`sus ${st.partidas} partidas`} con notas (para siempre)</button>`
+          : `<button class="btn danger" data-action="dodelgroup" data-v="${esc(g)}">Sí, eliminar</button>`}
+          <button class="btn ghost" data-action="canceldelgroup">Cancelar</button></div>
+        ${st.partidas?`<p class="hint">Si conservas las notas, seguirás viéndolas en la pestaña Notas y tus alumnos también. Si las borras, desaparecen para todos y no se pueden recuperar.</p>`:""}</div>` : "";
+    const renBox = S.renaming===g ? `<div class="row"><input id="rengroup" class="inp" style="flex:1;min-width:160px" maxlength="30" value="${esc(g)}" aria-label="Nuevo nombre del grupo"><button class="btn primary" data-action="dorename">Guardar</button><button class="btn ghost" data-action="cancelrename">Cancelar</button></div>` : "";
+    const temaBox = (t, ti) => {
+      const list = t.quizzes.map(qById).filter(Boolean), free = quizzes.filter(q=>!t.quizzes.includes(q.id));
+      const ren = S.renT===t.id;
+      return `<div class="tema">
+        <div class="tema-h">${ren
+          ? `<input id="rentema" class="inp" style="flex:1;min-width:140px" maxlength="40" value="${esc(t.name)}" aria-label="Nuevo nombre del tema"><button class="btn small primary" data-action="dorentema" data-v="${esc(g)}" data-t="${t.id}">Guardar</button><button class="btn small ghost" data-action="cancelrentema">Cancelar</button>`
+          : `<span class="tema-name">📁 ${esc(t.name)}</span><span class="spacer"></span>
+             <button class="btn small ghost" data-action="temaup" data-v="${esc(g)}" data-t="${t.id}" ${ti===0?"disabled":""} aria-label="Subir tema">↑</button>
+             <button class="btn small ghost" data-action="temadown" data-v="${esc(g)}" data-t="${t.id}" ${ti===temasOf(g).length-1?"disabled":""} aria-label="Bajar tema">↓</button>
+             <button class="btn small ghost" data-action="rentema" data-t="${t.id}">Renombrar</button>
+             <button class="btn small ghost danger" data-action="deltema" data-v="${esc(g)}" data-t="${t.id}">${S.delT===t.id?"Pulsa otra vez para quitar":"Quitar tema"}</button>`}</div>
+        ${list.length?`<ul class="tema-q">${list.map(q=>`<li><span class="tq-title"><b>${esc(q.title)}</b> <span class="muted" style="font-size:.82rem">· ${q.questions.length} preguntas</span></span>
+            <button class="btn small primary" data-action="hostg" data-id="${q.id}" data-v="${esc(g)}">▶ Lanzar</button>
+            <button class="btn small ghost" data-action="edit" data-id="${q.id}">Editar</button>
+            <button class="btn small ghost danger" data-action="untema" data-id="${q.id}" data-v="${esc(g)}" data-t="${t.id}" aria-label="Sacar ${esc(q.title)} de este tema">✕</button></li>`).join("")}</ul>`
+          : `<p class="hint" style="margin:6px 0">Este tema todavía no tiene quizzes.</p>`}
+        ${free.length?`<select class="inp addq" data-addq data-v="${esc(g)}" data-t="${t.id}" aria-label="Añadir un quiz al tema ${esc(t.name)}">
+            <option value="">+ Añadir un quiz a este tema…</option>${free.map(q=>`<option value="${q.id}">${esc(q.title)}${q.tema?` (${esc(q.tema)})`:""}</option>`).join("")}</select>`
+          : quizzes.length?"":`<p class="hint">Primero crea algún quiz en «Mis quizzes».</p>`}
+      </div>`; };
+    return `<div class="gbox open">${head}
+      <div class="g-body">
+        <div class="row" style="gap:8px">
+          <input id="newtema" class="inp" style="flex:1;min-width:180px" maxlength="40" placeholder="Nuevo tema, p. ej. Fracciones">
+          <button class="btn primary" data-action="addtema" data-v="${esc(g)}">+ Añadir tema</button></div>
+        ${temas.length?temas.map(temaBox).join(""):`<p class="hint">Crea un tema (por ejemplo «Fracciones») y después añádele sus quizzes. Así lo tendrás todo ordenado y podrás lanzar las partidas desde aquí.</p>`}
+        ${renBox}${delBox}
+        <div class="row g-foot">
+          ${st.partidas?`<button class="btn small" data-action="seegroup" data-v="${esc(g)}">📊 Ver notas del grupo</button>`:""}
+          <span class="spacer"></span>
+          <button class="btn small ghost" data-action="rengroup" data-v="${esc(g)}">Renombrar grupo</button>
+          <button class="btn small ghost danger" data-action="delgroup" data-v="${esc(g)}">🗑 Eliminar grupo</button></div>
+      </div></div>`;
+  };
+  return `<div class="stack" style="max-width:860px">
+    <div><h1>Grupos</h1><p class="muted">Toca un grupo para abrirlo. Dentro puedes crear temas y meter en cada tema sus quizzes. Al lanzar un quiz desde aquí, la partida se guarda en ese grupo.</p></div>
     <div class="panel row"><input id="newgroup" class="inp" style="flex:1;min-width:180px" maxlength="30" placeholder="Nombre del grupo, p. ej. 1r ESO D"><button class="btn primary" data-action="addgroup">Añadir grupo</button></div>
-    <div class="tbl"><table><thead><tr><th>Grupo</th><th class="num">Partidas</th><th class="num">Alumnos</th><th>Media</th><th></th></tr></thead><tbody>
-    ${[...settings.groups, ...extra].map(g=>{ const st=groupStats(used(g)), mine=settings.groups.includes(g);
-      return `<tr><td><b>${esc(g)}</b>${mine?"":` <span class="muted" style="font-size:.8rem">(ya no está en tu lista)</span>`}</td><td class="num">${st.partidas}</td><td class="num">${st.alumnos}</td><td>${st.media!=null?gradeAvgHTML(st.media):`<span class="muted">—</span>`}</td>
-        <td style="white-space:nowrap;text-align:right">${st.partidas?`<button class="btn small" data-action="seegroup" data-v="${esc(g)}">Ver notas</button>`:""}
-        ${mine?`<button class="btn small ghost" data-action="rengroup" data-v="${esc(g)}">Renombrar</button><button class="btn small ghost danger" data-action="delgroup" data-v="${esc(g)}">Quitar</button>`:""}</td></tr>`; }).join("")}
-    </tbody></table></div>
-    <p class="hint">Quitar un grupo de la lista no borra sus notas. Si te equivocaste de grupo al lanzar una partida, puedes cambiarlo desde Notas, dentro de esa partida.</p>
-    ${S.renaming?`<div class="panel row"><label class="label" for="rengroup">Nuevo nombre para «${esc(S.renaming)}»</label><input id="rengroup" class="inp" style="flex:1;min-width:160px" maxlength="30" value="${esc(S.renaming)}"><button class="btn primary" data-action="dorename">Guardar</button><button class="btn ghost" data-action="cancelrename">Cancelar</button></div>`:""}
+    ${settings.groups.length?settings.groups.map(groupBox).join(""):`<div class="panel center muted">No tienes grupos. Añade el primero arriba.</div>`}
+    <p class="hint">Si te equivocaste de grupo al lanzar una partida, puedes cambiarlo desde Notas, dentro de esa partida.</p>
   </div>`;
 }
 function buildCSV(){
@@ -1135,7 +1185,7 @@ document.addEventListener("click", e=>{
       run(saveQuiz(clean).then(()=>{ const i = quizzes.findIndex(q=>q.id===clean.id); if(i>=0) quizzes[i]=clean; else quizzes.push(clean);
         Music.stop(); S.draft=null; S.view="quizzes"; render(); toast("Quiz guardado"); if(settings.entrySrc===clean.id) save(); })).finally(()=>{ b.disabled=false; });
       break; }
-    case "delquiz": if(b.dataset.confirm){ const qid=S.draft.id; run(FB.del("quizzes/"+qid).then(()=>{ quizzes = quizzes.filter(q=>q.id!==qid); S.draft=null; S.view="quizzes"; render(); }), "Quiz eliminado"); } else { b.dataset.confirm="1"; b.textContent="Pulsa otra vez para eliminar"; } break;
+    case "delquiz": if(b.dataset.confirm){ const qid=S.draft.id; run(FB.del("quizzes/"+qid).then(()=>{ quizzes = quizzes.filter(q=>q.id!==qid); Object.values(settings.org).forEach(ts=>ts.forEach(t=>{ t.quizzes=t.quizzes.filter(x=>x!==qid); })); save(); S.draft=null; S.view="quizzes"; render(); }), "Quiz eliminado"); } else { b.dataset.confirm="1"; b.textContent="Pulsa otra vez para eliminar"; } break;
     case "qadd": { const t=b.dataset.v||"quiz"; const q=newQuestion(t); if(t==="type") q.time=30; S.draft.questions.push(q); render(); setTimeout(()=>{ const all=document.querySelectorAll(".qcard"); all[all.length-1]?.scrollIntoView({behavior:"smooth", block:"center"}); }, 30); break; }
     case "qdel": S.draft.questions.splice(+b.dataset.i,1); render(); break;
     case "qup": case "qdown": { const i=+b.dataset.i, j=a==="qup"?i-1:i+1; const qs=S.draft.questions; [qs[i],qs[j]]=[qs[j],qs[i]]; render(); break; }
@@ -1171,13 +1221,33 @@ document.addEventListener("click", e=>{
       S.view="editor"; S.importText=null; render(); window.scrollTo(0,0); toast("Revisa el quiz y pulsa Guardar"); break; }
     case "ntab": S.notasTab=b.dataset.v; render(); break;
     case "addgroup": { const n=($("#newgroup").value||"").trim().replace(/\s+/g," "); if(!n) break; if(settings.groups.some(g=>g.toLowerCase()===n.toLowerCase())){ toast("Ese grupo ya existe"); break; } settings.groups.push(n); save(); render(); toast("Grupo añadido"); break; }
-    case "delgroup": if(b.dataset.confirm){ settings.groups = settings.groups.filter(g=>g!==b.dataset.v); save(); render(); } else { b.dataset.confirm="1"; b.textContent="¿Seguro?"; } break;
-    case "rengroup": S.renaming=b.dataset.v; render(); setTimeout(()=>$("#rengroup")?.focus(),30); break;
+    case "delgroup": S.delG=b.dataset.v; S.renaming=null; render(); setTimeout(()=>$(".g-del")?.scrollIntoView({block:"center", behavior:"smooth"}),30); break;
+    case "canceldelgroup": S.delG=null; render(); break;
+    case "dodelgroup": case "dodelgroupnotes": { const g=b.dataset.v, withNotes = a==="dodelgroupnotes";
+      const ids = withNotes ? records.filter(r=>r.grupo===g).flatMap(r=>r.ids) : [];
+      b.disabled = true;
+      run(FB.batch(ids.map(id=>({type:"delete", path:"results/"+id}))).then(()=>{
+        if(withNotes) records = records.filter(r=>r.grupo!==g);
+        settings.groups = settings.groups.filter(x=>x!==g); delete settings.org[g];
+        if(settings.lastGroup===g) settings.lastGroup=""; S.delG=null; S.openG=null; save(); render(); }), withNotes?"Grupo y notas eliminados":"Grupo eliminado"); break; }
+    case "gopen": S.openG = S.openG===b.dataset.v ? null : b.dataset.v; S.delG=null; S.renaming=null; S.renT=null; S.delT=null; render(); break;
+    case "addtema": { const g=b.dataset.v, n=cleanName($("#newtema").value); if(!n) { $("#newtema").focus(); break; }
+      if(temasOf(g).some(t=>t.name.toLowerCase()===n.toLowerCase())){ toast("Ese tema ya existe en este grupo"); break; }
+      temasOf(g).push({id:"t-"+uid(), name:n, quizzes:[]}); save(); render(); toast("Tema añadido"); break; }
+    case "rentema": S.renT=b.dataset.t; S.delT=null; render(); setTimeout(()=>$("#rentema")?.focus(),30); break;
+    case "cancelrentema": S.renT=null; render(); break;
+    case "dorentema": { const t=temasOf(b.dataset.v).find(x=>x.id===b.dataset.t), n=cleanName($("#rentema").value); if(t && n) t.name=n; S.renT=null; save(); render(); break; }
+    case "deltema": if(S.delT===b.dataset.t){ settings.org[b.dataset.v] = temasOf(b.dataset.v).filter(t=>t.id!==b.dataset.t); S.delT=null; save(); render(); toast("Tema quitado (los quizzes no se borran)"); } else { S.delT=b.dataset.t; render(); } break;
+    case "temaup": case "temadown": { const L=temasOf(b.dataset.v), i=L.findIndex(t=>t.id===b.dataset.t), j=i+(a==="temaup"?-1:1);
+      if(i>=0 && j>=0 && j<L.length){ [L[i],L[j]]=[L[j],L[i]]; save(); render(); } break; }
+    case "untema": { const t=temasOf(b.dataset.v).find(x=>x.id===b.dataset.t); if(t){ t.quizzes=t.quizzes.filter(x=>x!==id); save(); render(); } break; }
+    case "hostg": settings.lastGroup=b.dataset.v; run(hostStart(findQ())); break;
+    case "rengroup": S.renaming=b.dataset.v; S.delG=null; render(); setTimeout(()=>$("#rengroup")?.focus(),30); break;
     case "cancelrename": S.renaming=null; render(); break;
     case "dorename": { const old=S.renaming, n=($("#rengroup").value||"").trim().replace(/\s+/g," "); if(!n || n===old){ S.renaming=null; render(); break; }
       if(settings.groups.some(g=>g!==old && g.toLowerCase()===n.toLowerCase())){ toast("Ya hay un grupo con ese nombre"); break; }
       const ids = records.filter(r=>r.grupo===old).flatMap(r=>r.ids);
-      run(FB.batch(ids.map(id=>({type:"update", path:"results/"+id, data:{grupo:n}}))).then(()=>{ settings.groups = settings.groups.map(g=>g===old?n:g); if(settings.lastGroup===old) settings.lastGroup=n; records.forEach(r=>{ if(r.grupo===old) r.grupo=n; }); S.renaming=null; save(); render(); }), "Grupo renombrado"); break; }
+      run(FB.batch(ids.map(id=>({type:"update", path:"results/"+id, data:{grupo:n}}))).then(()=>{ settings.groups = settings.groups.map(g=>g===old?n:g); if(settings.org[old]){ settings.org[n]=settings.org[old]; delete settings.org[old]; } if(S.openG===old) S.openG=n; if(settings.lastGroup===old) settings.lastGroup=n; records.forEach(r=>{ if(r.grupo===old) r.grupo=n; }); S.renaming=null; save(); render(); }), "Grupo renombrado"); break; }
     case "seegroup": S.view="notas"; S.notasTab="grupo"; S.filt={materia:"",tema:"",grupo:b.dataset.v}; render(); window.scrollTo(0,0); break;
     case "seed": { b.disabled=true; const qs = JSON.parse(JSON.stringify(SAMPLE_QUIZZES)).map(q=>({...q, id:genId(), custom:normCustom(q.custom)}));
       qs.forEach(q=>{ delete q.code; q.questions.forEach(x=>x.img=null); });
@@ -1237,6 +1307,8 @@ document.addEventListener("input", e=>{
   if(t.id==="code"){ t.value=t.value.replace(/\D/g,"").slice(0,6); }
 });
 document.addEventListener("change", e=>{
+  if(e.target.dataset.addq!==undefined && e.target.value){ const t=temasOf(e.target.dataset.v).find(x=>x.id===e.target.dataset.t);
+    if(t && !t.quizzes.includes(e.target.value)){ t.quizzes.push(e.target.value); save(); render(); toast("Quiz añadido al tema"); } return; }
   const t = e.target;
   if(t.dataset.filt){ S.filt[t.dataset.filt]=t.value; if(t.dataset.filt==="materia") S.filt.tema=""; render(); }
   if(t.dataset.band!==undefined || t.dataset.bandsn!==undefined){ render(); }
@@ -1264,6 +1336,8 @@ document.addEventListener("change", e=>{
 document.addEventListener("keydown", e=>{
   if(e.key==="Enter" && e.target.id==="nick"){ $('[data-action="play"]').click(); }
   if(e.key==="Enter" && e.target.id==="newgroup"){ $('[data-action="addgroup"]').click(); }
+  if(e.key==="Enter" && e.target.id==="newtema"){ $('[data-action="addtema"]').click(); }
+  if(e.key==="Enter" && e.target.id==="rentema"){ $('[data-action="dorentema"]').click(); }
   if(e.key==="Enter" && e.target.id==="rengroup"){ $('[data-action="dorename"]').click(); }
   if(e.key==="Enter" && e.target.id==="typein"){ e.preventDefault(); sendAnswer(); }
   if(e.key==="Enter" && e.target.id==="code"){ $('[data-action="join"]').click(); }
