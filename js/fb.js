@@ -1,6 +1,6 @@
 // Conexión con Firebase (inicio de sesión con Google y base de datos Firestore).
 import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
-import { getAuth, GoogleAuthProvider, signInWithPopup, signInWithRedirect, onAuthStateChanged, signOut } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
+import { getAuth, GoogleAuthProvider, signInWithPopup, onAuthStateChanged, signOut } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
 import { getFirestore, doc, getDoc, setDoc, updateDoc, deleteDoc, collection, query, where, getDocs, onSnapshot, serverTimestamp, writeBatch, Bytes } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 import { firebaseConfig, TEACHERS } from "./config.js";
 
@@ -41,8 +41,15 @@ window.startApp({
     }
   },
   async signIn(){
+    // Google's window opens as a popup. A redirect is not used as a fallback: on github.io it fails in current Chrome (Chromebooks) and Safari.
     try{ await signInWithPopup(auth, provider); }
-    catch(e){ if(e.code === "auth/popup-blocked" || e.code === "auth/operation-not-supported-in-this-environment") await signInWithRedirect(auth, provider); else if(e.code !== "auth/popup-closed-by-user" && e.code !== "auth/cancelled-popup-request") throw e; }
+    catch(e){
+      if(e.code === "auth/popup-closed-by-user" || e.code === "auth/cancelled-popup-request" || e.code === "auth/user-cancelled") return;
+      if(e.code === "auth/popup-blocked") throw new Error("El navegador ha bloqueado la ventana de Google. Pulsa el icono de ventana bloqueada en la barra de direcciones, elige «Permitir siempre» y vuelve a pulsar «Continuar con Google».");
+      if(e.code === "auth/network-request-failed") throw new Error("No hay conexión con Google. Comprueba el wifi y vuelve a intentarlo.");
+      if(e.code === "auth/operation-not-supported-in-this-environment" || e.code === "auth/web-storage-unsupported") throw new Error("Este navegador no permite iniciar sesión aquí. Abre la página en Chrome (no en modo incógnito) y vuelve a intentarlo.");
+      throw e;
+    }
   },
   setBytes(p, u8){ return setDoc(ref(p), { data: Bytes.fromUint8Array(u8) }); },
   async getBytes(p){ const s = await getDoc(ref(p)); return s.exists() ? s.data().data.toUint8Array() : new Uint8Array(0); },
