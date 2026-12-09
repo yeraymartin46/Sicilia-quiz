@@ -314,3 +314,24 @@ ul.fmt{margin:0;padding-left:18px;display:flex;flex-direction:column;gap:5px;fon
 .place{font-size:.78rem;background:var(--surface-2);border-radius:999px;padding:3px 9px;color:var(--muted);font-weight:600}
 .g-peek{padding:0 16px 14px 42px;font-size:.88rem;display:flex;flex-direction:column;gap:3px}
 .gbox.open .g-peek{display:none}
+/* ===== Short, wide screens (Chromebooks ~1366x768 / 1280x800): the whole question fits without scrolling ===== */
+@media (max-height:820px) and (min-width:621px){
+  #stage{padding-top:calc(env(safe-area-inset-top,0px) + 10px);padding-bottom:calc(env(safe-area-inset-bottom,0px) + 10px)}
+  .s-main{gap:10px;padding-top:8px}
+  .s-bar .pill{padding:4px 10px} .s-bar .sbtn{padding:5px 10px}
+  .mid .timer{width:56px;height:56px;font-size:1.4rem}
+  .mid .mascot{--ms:60px!important}
+  .s-title{font-size:clamp(1.3rem,2.9vw,2.1rem)}
+  .qimg{max-height:26vh}
+  .answer{min-height:64px;padding:12px 16px}
+  .s-btn{padding:11px 26px}
+  .mitem{min-height:48px;padding:6px 12px}
+  .mcol{gap:8px}
+  .oitem{min-height:46px;padding:6px 12px}
+  .ord.play{display:grid;grid-template-columns:1fr 1fr;gap:8px;max-width:1000px}
+  .fb{padding:18px}
+  .fb .mascot{--ms:96px!important}
+}
+/* keyboard hint for answering with number keys */
+.keyhint{text-align:center;font-size:.85rem;opacity:.65}
+@media (pointer:coarse){.keyhint{display:none}}
