@@ -89,62 +89,100 @@ THEMES.noche = {name:"Noche", c:["#1a0f33","#ff8f1f","#b98cff","#7bea9c","#ffe06
 
 /* ---------- ambientaciones: costumes, scenes, packs ---------- */
 const COSTUMES = {
-  base:{name:"Sin disfraz", body:"#3f7dff", dark:"#2a5bd0"},
-  pina:{name:"Piña futbolista", body:"#f7c23c", dark:"#d4921a", pattern:"pina", back:"leaves", band:"#e53935", prop:"ball"},
-  futbol:{name:"Futbolista", body:"#3f7dff", dark:"#2a5bd0", pattern:"jersey", band:"#ffffff", prop:"ball"},
-  astro:{name:"Astronauta", body:"#eef2f8", dark:"#aeb9cc", pattern:"suit", hat:"helmet", prop:"star"},
-  explo:{name:"Exploradora", body:"#8cc152", dark:"#5f9a2e", hat:"safari", prop:"lupa"},
-  buzo:{name:"Buceador", body:"#4fc3f7", dark:"#1e95c9", hat:"mask", prop:"bubbles"},
-  dino:{name:"Dinosaurio", body:"#66bb6a", dark:"#3f8f44", pattern:"spots", back:"spikes", tail:true},
-  bruja:{name:"Bruja", body:"#a77be0", dark:"#7b4fb8", hat:"witch", prop:"pumpkin"},
-  cienti:{name:"Científica", body:"#ffb3c7", dark:"#e07a98", pattern:"coat", hat:"goggles", prop:"flask"}
+  base:{name:"Sin disfraz"},
+  heroe:{name:"Superhéroe", hero:true},
+  pina:{name:"Futbolista con cinta", band:"#e53935", prop:"ball"},
+  futbol:{name:"Futbolista", pattern:"jersey", prop:"ball"},
+  astro:{name:"Astronauta", pattern:"suit", hat:"helmet", prop:"star"},
+  explo:{name:"Exploradora", hat:"safari", prop:"lupa"},
+  buzo:{name:"Buceador", hat:"mask", prop:"bubbles"},
+  dino:{name:"Dinosaurio", back:"spikes", tail:true},
+  bruja:{name:"Bruja", hat:"witch", prop:"pumpkin"},
+  cienti:{name:"Científica", pattern:"coat", hat:"goggles", prop:"flask"}
 };
 const ANIMS = {bounce:"Botar", float:"Flotar", wave:"Saludar", dance:"Bailar"};
 let MID = 0;
 function starPts(cx, cy, R, r){ const p=[]; for(let i=0;i<10;i++){ const a=Math.PI/5*i-Math.PI/2, rr=i%2?r:R; p.push((cx+rr*Math.cos(a)).toFixed(1)+","+(cy+rr*Math.sin(a)).toFixed(1)); } return p.join(" "); }
+/* La piña: protagonista oficial. Estilo cartoon retro: contorno grueso, brazos de goma, guantes y zapatillas. */
+const P_OL = "#1a1208";
+const P_BODY = "M100 62 C150 62 166 112 164 156 C162 206 136 236 100 236 C64 236 38 206 36 156 C34 112 50 62 100 62Z";
+const pHose = d => `<path d="${d}" stroke="${P_OL}" stroke-width="9" fill="none" stroke-linecap="round"/>`;
+function pLeaf(a, L, w, fill){
+  const r=a*Math.PI/180, dx=Math.sin(r), dy=-Math.cos(r), px=-dy, py=dx, bx=100, by=76, f=n=>n.toFixed(1);
+  return `<path d="M${f(bx-px*6)} ${f(by-py*6)} Q${f(bx+dx*L*.55+px*w)} ${f(by+dy*L*.55+py*w)} ${f(bx+dx*L)} ${f(by+dy*L)} Q${f(bx+dx*L*.55-px*w)} ${f(by+dy*L*.55-py*w)} ${f(bx+px*6)} ${f(by+py*6)}Z" fill="${fill}"/>`+
+    `<path d="M${f(bx+dx*L*.15)} ${f(by+dy*L*.15)} Q${f(bx+dx*L*.6+px*3)} ${f(by+dy*L*.6+py*3)} ${f(bx+dx*L*.85)} ${f(by+dy*L*.85)}" stroke="#145c2a" stroke-width="2.5" fill="none" opacity=".7"/>`;
+}
+let P_CROWN = "", P_SKIN = "";
+function pCrown(){
+  if(P_CROWN) return P_CROWN;
+  let s = `<g stroke="${P_OL}" stroke-width="4.5" stroke-linejoin="round">`;
+  [[-62,72,16],[62,72,16],[-40,86,17],[40,86,17]].forEach(([a,L,w])=>s+=pLeaf(a,L,w,"#1f7a3a"));
+  [[-22,92,16],[22,92,16]].forEach(([a,L,w])=>s+=pLeaf(a,L,w,"#2e9a48"));
+  [[-8,100,15],[10,96,15]].forEach(([a,L,w])=>s+=pLeaf(a,L,w,"#45b85a"));
+  return P_CROWN = s + `</g>`;
+}
+function pSkin(){
+  if(P_SKIN) return P_SKIN;
+  let s = `<g stroke="#a85c14" stroke-width="3" opacity=".75">`;
+  for(let i=-5;i<10;i++) s += `<line x1="${i*26}" y1="50" x2="${i*26+200}" y2="250"/><line x1="${i*26+200}" y1="50" x2="${i*26}" y2="250"/>`;
+  s += `</g><g fill="none" stroke="#ffe08a" stroke-width="2.5" stroke-linecap="round" opacity=".8">`;
+  for(let r=0;r<13;r++) for(let k=-1;k<9;k++){ const x=26+k*26+(r%2?13:0), y=70+r*13; s += `<path d="M${x-4} ${y+2} l4 -5 l4 5"/>`; }
+  return P_SKIN = s + `</g><path d="M40 170 Q60 230 100 236 Q150 232 164 170 L170 250 H30Z" fill="#8a3e0c" opacity=".18"/>`;
+}
+function pGlove(x, y, rot){ return `<g transform="translate(${x} ${y}) rotate(${rot})"><circle r="15" fill="#fff" stroke="${P_OL}" stroke-width="4.5"/><path d="M-6 -6 q4 4 0 10 M2 -8 q4 5 0 11" stroke="${P_OL}" stroke-width="3" fill="none" stroke-linecap="round"/><rect x="-12" y="11" width="24" height="7" rx="3" fill="#fff" stroke="${P_OL}" stroke-width="4"/></g>`; }
+function pPointer(){ return `<g stroke="${P_OL}" stroke-width="4.5" stroke-linejoin="round" stroke-linecap="round"><rect x="-6" y="-11" width="10" height="22" rx="4" fill="#fff"/><path d="M2 -12 Q22 -16 26 -6 L50 -8 Q58 -7 58 0 Q58 6 50 6 L28 7 Q30 18 16 18 Q2 18 2 8Z" fill="#fff"/><path d="M18 -4 Q30 -6 30 2 Q30 8 20 8" fill="none" stroke-width="3"/><path d="M12 12 Q20 14 24 12" fill="none" stroke-width="3"/></g>`; }
+function pShoe(x, y, flip, col){ return `<g transform="translate(${x} ${y}) scale(${flip} 1)" stroke="${P_OL}" stroke-width="4.5" stroke-linejoin="round"><path d="M-14 -10 Q-16 -22 -4 -22 Q8 -20 10 -10 Q32 -8 34 6 L-18 6 Q-22 -2 -14 -10Z" fill="${col}"/><path d="M-20 6 H36 Q38 14 30 14 H-16 Q-22 14 -20 6Z" fill="#fff"/><path d="M0 -14 l6 4 M4 -18 l6 4" stroke="#fff" stroke-width="3"/></g>`; }
 function mascotSVG(key, o={}){
-  const c = COSTUMES[key] || COSTUMES.base, id = "mc"+(++MID), B = c.body, D = c.dark;
-  let back = "", pat = "", front = "", prop = "";
-  if(c.tail) back += `<path d="M48 190 Q-4 206 -14 160 Q12 186 52 168Z" fill="${B}" stroke="${D}" stroke-width="3"/>`;
-  if(c.back==="leaves") back += `<g fill="#3fa34d" stroke="#2c7a37" stroke-width="2.5"><path d="M100 72 Q70 46 56 16 Q92 34 100 72Z"/><path d="M100 72 Q130 46 144 16 Q108 34 100 72Z"/><path d="M100 72 Q86 30 100 -4 Q114 30 100 72Z"/><path d="M100 76 Q60 64 40 44 Q82 46 100 76Z"/><path d="M100 76 Q140 64 160 44 Q118 46 100 76Z"/></g>`;
-  if(c.back==="spikes"){ back += `<g fill="#ff8f3c" stroke="#d9661c" stroke-width="2">`; [155,125,95,65,35].forEach(a=>{ const r=a*Math.PI/180, x=100+66*Math.cos(r), y=140-72*Math.sin(r), tx=100+100*Math.cos(r), ty=140-104*Math.sin(r), px=-Math.sin(r)*16, py=-Math.cos(r)*16;
+  const c = COSTUMES[key] || COSTUMES.base, id = "mc"+(++MID), OL = P_OL;
+  const hero = !!c.hero, sad = o.mood==="sad";
+  const shades = !hero && !sad && !["mask","goggles"].includes(c.hat);
+  let back = "", pat = "", front = "", prop = "", face = "";
+  if(hero) back += `<path d="M52 104 Q10 180 6 254 Q40 240 62 256 L100 236 L138 256 Q160 240 194 254 Q190 180 148 104Z" fill="#c8202b" stroke="${OL}" stroke-width="5" stroke-linejoin="round"/><path d="M40 200 Q50 230 54 250 M160 200 Q150 230 146 250" stroke="#8e121b" stroke-width="4" fill="none"/>`;
+  if(c.tail) back += `<path d="M50 200 Q-4 216 -18 168 Q12 196 54 180Z" fill="#66bb6a" stroke="${OL}" stroke-width="4.5" stroke-linejoin="round"/>`;
+  if(c.back==="spikes"){ back += `<g fill="#ff8f3c" stroke="${OL}" stroke-width="4" stroke-linejoin="round">`; [160,128,52,20].forEach(a=>{ const r=a*Math.PI/180, x=100+62*Math.cos(r), y=150-80*Math.sin(r), tx=100+96*Math.cos(r), ty=150-112*Math.sin(r), px=-Math.sin(r)*16, py=-Math.cos(r)*16;
     back += `<polygon points="${(x+px).toFixed(1)},${(y+py).toFixed(1)} ${tx.toFixed(1)},${ty.toFixed(1)} ${(x-px).toFixed(1)},${(y-py).toFixed(1)}"/>`; }); back += `</g>`; }
-  if(c.pattern==="pina"){ pat = `<g clip-path="url(#${id})" stroke="${D}" stroke-width="4" opacity=".55">`; for(let i=-3;i<9;i++) pat += `<line x1="${i*28}" y1="60" x2="${i*28+170}" y2="230"/><line x1="${i*28+170}" y1="60" x2="${i*28}" y2="230"/>`; pat += `</g>`; }
-  if(c.pattern==="jersey") pat = `<g clip-path="url(#${id})"><rect x="0" y="168" width="200" height="80" fill="#ffffff"/><g fill="#e53935"><rect x="44" y="168" width="18" height="80"/><rect x="91" y="168" width="18" height="80"/><rect x="138" y="168" width="18" height="80"/></g></g>`;
-  if(c.pattern==="suit") pat = `<g clip-path="url(#${id})"><rect x="0" y="170" width="200" height="80" fill="#cfd8e6"/><rect x="76" y="180" width="48" height="26" rx="5" fill="#8a99b3"/><circle cx="88" cy="193" r="4" fill="#ff5a5a"/><circle cx="100" cy="193" r="4" fill="#ffd23f"/><circle cx="112" cy="193" r="4" fill="#3cc488"/></g>`;
-  if(c.pattern==="spots") pat = `<g fill="${D}"><circle cx="52" cy="182" r="10"/><circle cx="148" cy="188" r="12"/><circle cx="132" cy="80" r="8"/><circle cx="66" cy="84" r="7"/><circle cx="100" cy="206" r="9"/></g>`;
-  if(c.pattern==="coat") pat = `<g clip-path="url(#${id})"><rect x="0" y="166" width="200" height="80" fill="#ffffff"/><path d="M100 166 L84 166 L100 196 L116 166Z" fill="${B}"/><line x1="100" y1="196" x2="100" y2="230" stroke="#cfd8e6" stroke-width="3"/><rect x="122" y="182" width="20" height="16" rx="3" fill="none" stroke="#cfd8e6" stroke-width="3"/></g>`;
-  if(c.band) front += `<rect x="20" y="82" width="160" height="12" fill="${c.band}" clip-path="url(#${id})"/>`;
-  if(c.hat==="helmet") front += `<circle cx="100" cy="132" r="96" fill="rgba(190,225,255,.22)" stroke="#d9e8ff" stroke-width="6"/><path d="M48 92 Q66 56 108 46" stroke="#ffffff" stroke-width="7" fill="none" opacity=".75" stroke-linecap="round"/><line x1="100" y1="36" x2="100" y2="12" stroke="#d9e8ff" stroke-width="5"/><circle cx="100" cy="9" r="8" fill="#ff5a5a"/>`;
-  if(c.hat==="safari") front += `<path d="M52 76 Q100 8 148 76Z" fill="#d8b47a"/><ellipse cx="100" cy="76" rx="84" ry="14" fill="#c49a5a"/><rect x="54" y="63" width="92" height="9" fill="#6b4a22"/>`;
-  if(c.hat==="mask") front += `<line x1="26" y1="118" x2="52" y2="118" stroke="#263238" stroke-width="6"/><line x1="148" y1="118" x2="174" y2="118" stroke="#263238" stroke-width="6"/><rect x="48" y="96" width="104" height="44" rx="21" fill="rgba(160,225,255,.35)" stroke="#ff8a00" stroke-width="6"/><path d="M156 108 Q182 104 178 54" stroke="#ffd23f" stroke-width="9" fill="none" stroke-linecap="round"/>`;
-  if(c.hat==="witch") front += `<path d="M58 72 L92 -6 Q102 -14 112 -2 L144 72Z" fill="#2b2140"/><ellipse cx="100" cy="72" rx="82" ry="13" fill="#2b2140"/><rect x="62" y="56" width="80" height="11" fill="#ff8f3c"/><rect x="94" y="54" width="14" height="15" fill="none" stroke="#ffd23f" stroke-width="3"/>`;
-  if(c.hat==="goggles") front += `<line x1="28" y1="116" x2="52" y2="116" stroke="#5b6b82" stroke-width="6"/><line x1="148" y1="116" x2="172" y2="116" stroke="#5b6b82" stroke-width="6"/><g fill="rgba(200,240,255,.35)" stroke="#5b6b82" stroke-width="6"><circle cx="76" cy="118" r="23"/><circle cx="124" cy="118" r="23"/></g>`;
-  if(c.prop==="ball") prop = `<g class="prop-ball"><circle cx="170" cy="222" r="20" fill="#ffffff" stroke="#222" stroke-width="2.5"/><polygon points="170,212 179,218 176,228 164,228 161,218" fill="#222"/><path d="M170 212 L170 203 M179 218 L188 214 M176 228 L182 237 M164 228 L158 237 M161 218 L152 214" stroke="#222" stroke-width="2"/></g>`;
-  if(c.prop==="star") prop = `<polygon class="prop-ball" points="${starPts(184,132,20,9)}" fill="#ffd23f" stroke="#e0a21b" stroke-width="2"/>`;
-  if(c.prop==="lupa") prop = `<g><line x1="172" y1="154" x2="158" y2="176" stroke="#6b4a22" stroke-width="9" stroke-linecap="round"/><circle cx="184" cy="138" r="18" fill="rgba(200,240,255,.45)" stroke="#6b4a22" stroke-width="6"/></g>`;
+  if(c.pattern==="jersey") pat = `<rect x="0" y="172" width="200" height="80" fill="#ffffff"/><g fill="#e53935"><rect x="50" y="172" width="18" height="80"/><rect x="91" y="172" width="18" height="80"/><rect x="132" y="172" width="18" height="80"/></g><line x1="0" y1="172" x2="200" y2="172" stroke="${OL}" stroke-width="4"/>`;
+  if(c.pattern==="suit") pat = `<rect x="0" y="172" width="200" height="80" fill="#e3e9f2"/><line x1="0" y1="172" x2="200" y2="172" stroke="${OL}" stroke-width="4"/><rect x="76" y="184" width="48" height="26" rx="5" fill="#8a99b3" stroke="${OL}" stroke-width="3"/><circle cx="88" cy="197" r="4" fill="#ff5a5a"/><circle cx="100" cy="197" r="4" fill="#ffd23f"/><circle cx="112" cy="197" r="4" fill="#3cc488"/>`;
+  if(c.pattern==="coat") pat = `<rect x="0" y="170" width="200" height="80" fill="#ffffff"/><path d="M0 170 H82 L100 200 L118 170 H200" fill="none" stroke="${OL}" stroke-width="4"/><line x1="100" y1="200" x2="100" y2="240" stroke="#9aa7bb" stroke-width="3"/><rect x="124" y="186" width="20" height="16" rx="3" fill="none" stroke="#9aa7bb" stroke-width="3"/>`;
+  if(c.band) pat += `<rect x="20" y="88" width="160" height="14" fill="${c.band}"/><path d="M20 88 H180 M20 102 H180" stroke="${OL}" stroke-width="3.5"/>`;
+  /* cara */
+  const brows = `<path d="M50 102 q18 -16 40 -8 M112 96 q22 -8 40 6" stroke="${OL}" stroke-width="6" fill="none" stroke-linecap="round"/>`;
+  if(shades) face += `<g stroke="${OL}" stroke-width="4.5" stroke-linejoin="round" transform="rotate(-5 100 124)"><path d="M42 116 H158" stroke-width="6"/><path d="M46 114 h48 q0 30 -24 30 q-26 0 -24 -30z" fill="#1b1f29"/><path d="M106 114 h48 q2 30 -24 30 q-24 0 -24 -30z" fill="#1b1f29"/></g><g stroke="#ffffff" stroke-width="4" stroke-linecap="round" opacity=".7" transform="rotate(-5 100 124)"><path d="M56 122 l10 -6 M62 132 l18 -12 M116 122 l10 -6 M122 132 l18 -12"/></g>`+brows;
+  else if(hero) face += `<path d="M30 112 Q60 96 100 108 Q140 96 170 112 L164 128 Q150 150 122 146 Q108 140 100 132 Q92 140 78 146 Q50 150 36 128Z" fill="#16181f" stroke="${OL}" stroke-width="4.5" stroke-linejoin="round"/><path d="M28 112 l-22 -8 l8 16z" fill="#16181f" stroke="${OL}" stroke-width="4"/><path d="M58 124 Q72 114 88 126 Q74 134 58 124Z M142 124 Q128 114 112 126 Q126 134 142 124Z" fill="#fff"/><path d="M50 106 L92 116 M150 102 L110 116" stroke="${OL}" stroke-width="7" stroke-linecap="round"/>`;
+  else face += `<g stroke="${OL}" stroke-width="4"><path d="M54 126 Q72 108 92 126 Q72 140 54 126Z" fill="#fff"/><path d="M108 124 Q128 106 148 124 Q128 138 108 124Z" fill="#fff"/></g><circle cx="76" cy="126" r="7" fill="${OL}"/><circle cx="130" cy="124" r="7" fill="${OL}"/>`+(sad?`<path d="M54 106 q18 -10 36 6 M112 112 q18 -16 36 -6" stroke="${OL}" stroke-width="6" fill="none" stroke-linecap="round"/>`:brows);
+  if(sad) face += `<path d="M78 180 Q100 160 124 178" stroke="${OL}" stroke-width="6" fill="none" stroke-linecap="round"/>`;
+  else if(hero) face += `<path d="M80 166 Q104 174 124 158" stroke="${OL}" stroke-width="6" fill="none" stroke-linecap="round"/><path d="M122 154 q6 4 6 10" stroke="${OL}" stroke-width="4" fill="none" stroke-linecap="round"/>`;
+  else face += `<path d="M66 158 Q100 160 136 150 Q132 196 98 196 Q70 194 66 158Z" fill="#4a1410" stroke="${OL}" stroke-width="5" stroke-linejoin="round"/><path d="M70 160 Q100 161 132 153 L130 164 Q100 170 72 168Z" fill="#fff"/><path d="M84 186 Q100 176 116 186 Q100 196 84 186Z" fill="#e8505b"/><path d="M58 150 q8 -6 12 6 M134 146 q10 -6 10 6" stroke="${OL}" stroke-width="4" fill="none" stroke-linecap="round"/>`;
+  if(hero) front += `<g stroke="${OL}" stroke-width="4" stroke-linejoin="round"><path d="M76 180 h48 l-6 24 l-18 12 l-18 -12z" fill="#ffd23f"/></g><path d="M108 188 q-8 -6 -16 0 q-4 6 8 8 q12 2 8 9 q-8 6 -16 0" stroke="#c8202b" stroke-width="5" fill="none" stroke-linecap="round"/>`;
+  if(c.hat==="helmet") front += `<circle cx="100" cy="146" r="104" fill="rgba(190,225,255,.18)" stroke="#d9e8ff" stroke-width="6"/><path d="M40 100 Q60 60 104 46" stroke="#ffffff" stroke-width="7" fill="none" opacity=".7" stroke-linecap="round"/>`;
+  if(c.hat==="safari") front += `<g stroke="${OL}" stroke-width="4" stroke-linejoin="round"><path d="M54 84 Q100 14 146 84Z" fill="#d8b47a"/><ellipse cx="100" cy="84" rx="84" ry="14" fill="#c49a5a"/></g><rect x="58" y="70" width="84" height="9" fill="#6b4a22"/>`;
+  if(c.hat==="mask") front += `<line x1="30" y1="124" x2="50" y2="124" stroke="#263238" stroke-width="6"/><line x1="150" y1="124" x2="170" y2="124" stroke="#263238" stroke-width="6"/><rect x="46" y="102" width="108" height="46" rx="22" fill="rgba(160,225,255,.35)" stroke="#ff8a00" stroke-width="6"/><path d="M156 114 Q184 110 180 60" stroke="#ffd23f" stroke-width="9" fill="none" stroke-linecap="round"/>`;
+  if(c.hat==="witch") front += `<g stroke="${OL}" stroke-width="4" stroke-linejoin="round"><path d="M60 82 L92 4 Q102 -4 112 8 L142 82Z" fill="#2b2140"/><ellipse cx="100" cy="82" rx="82" ry="13" fill="#2b2140"/></g><rect x="64" y="66" width="76" height="10" fill="#ff8f3c"/>`;
+  if(c.hat==="goggles") front += `<line x1="30" y1="124" x2="52" y2="124" stroke="#5b6b82" stroke-width="6"/><line x1="148" y1="124" x2="170" y2="124" stroke="#5b6b82" stroke-width="6"/><g fill="rgba(200,240,255,.35)" stroke="#5b6b82" stroke-width="6"><circle cx="74" cy="126" r="24"/><circle cx="128" cy="124" r="24"/></g>`;
+  if(c.prop==="ball") prop = `<g class="prop-ball"><circle cx="196" cy="262" r="20" fill="#ffffff" stroke="${OL}" stroke-width="3.5"/><polygon points="196,252 205,258 202,268 190,268 187,258" fill="${OL}"/></g>`;
+  if(c.prop==="star") prop = `<polygon class="prop-ball" points="${starPts(200,40,20,9)}" fill="#ffd23f" stroke="${OL}" stroke-width="3"/>`;
+  if(c.prop==="lupa") prop = `<g><line x1="200" y1="214" x2="186" y2="236" stroke="#6b4a22" stroke-width="9" stroke-linecap="round"/><circle cx="212" cy="198" r="18" fill="rgba(200,240,255,.45)" stroke="#6b4a22" stroke-width="6"/></g>`;
   if(c.prop==="bubbles") prop = `<g class="prop-ball" fill="rgba(255,255,255,.25)" stroke="#ffffff" stroke-width="2.5"><circle cx="186" cy="44" r="9"/><circle cx="196" cy="22" r="6"/><circle cx="184" cy="4" r="4"/></g>`;
-  if(c.prop==="pumpkin") prop = `<g><rect x="166" y="190" width="7" height="12" rx="2" fill="#3f8f44"/><ellipse cx="170" cy="218" rx="25" ry="19" fill="#ff8f1f"/><path d="M160 202 Q156 218 160 234 M180 202 Q184 218 180 234" stroke="#d96a0b" stroke-width="3" fill="none"/><path d="M160 214 l5 -5 l5 5z M175 214 l5 -5 l5 5z M160 224 q10 8 20 0" fill="#3a1424" stroke="#3a1424" stroke-width="2"/></g>`;
-  if(c.prop==="flask") prop = `<g><path d="M174 130 h16 v20 l18 34 q3 8 -6 8 h-40 q-9 0 -6 -8 l18 -34z" fill="rgba(220,240,255,.75)" stroke="#5b6b82" stroke-width="3"/><path d="M163 172 h38 l7 12 q2 6 -5 6 h-42 q-7 0 -5 -6z" fill="#3cd17a"/><circle cx="178" cy="164" r="3" fill="#3cd17a"/><circle cx="186" cy="154" r="2" fill="#3cd17a"/></g>`;
-  const mouth = o.mood==="sad" ? `<path d="M86 160 Q100 146 114 160" stroke="#3a1424" stroke-width="5" fill="none" stroke-linecap="round"/>` : `<path d="M82 148 Q100 172 118 148 Z" fill="#3a1424"/><path d="M92 158 Q100 166 108 158 Z" fill="#ff7b9c"/>`;
-  const trophy = o.trophy ? `<g transform="translate(26 150)"><path d="M-20 -34 h40 v12 q0 22 -20 24 q-20 -2 -20 -24z" fill="#ffc23d" stroke="#c98a12" stroke-width="2"/><path d="M-20 -28 q-12 0 -10 10 q2 8 12 8 M20 -28 q12 0 10 10 q-2 8 -12 8" stroke="#ffc23d" stroke-width="4" fill="none"/><rect x="-5" y="2" width="10" height="10" fill="#e0a21b"/><rect x="-15" y="12" width="30" height="7" rx="2" fill="#c98a12"/></g>` : "";
-  return `<svg viewBox="-24 -16 248 266" role="img" aria-label="Mascota: ${esc(c.name)}"><defs><clipPath id="${id}"><ellipse cx="100" cy="140" rx="72" ry="78"/></clipPath></defs>
-    ${back}<ellipse cx="72" cy="216" rx="22" ry="11" fill="${D}"/><ellipse cx="128" cy="216" rx="22" ry="11" fill="${D}"/>
-    <g class="arm-l"><ellipse cx="32" cy="152" rx="13" ry="24" fill="${D}" transform="rotate(25 32 152)"/></g>
-    <g class="arm-r"><ellipse cx="168" cy="152" rx="13" ry="24" fill="${D}" transform="rotate(-25 168 152)"/></g>
-    <ellipse cx="100" cy="140" rx="72" ry="78" fill="${B}"/>${pat}
-    <ellipse cx="76" cy="118" rx="15" ry="17" fill="#fff"/><ellipse cx="124" cy="118" rx="15" ry="17" fill="#fff"/>
-    <circle cx="79" cy="121" r="8" fill="#1d1a2b"/><circle cx="127" cy="121" r="8" fill="#1d1a2b"/><circle cx="82" cy="117" r="3" fill="#fff"/><circle cx="130" cy="117" r="3" fill="#fff"/>
-    <ellipse cx="56" cy="146" rx="9" ry="6" fill="#ff7b9c" opacity=".55"/><ellipse cx="144" cy="146" rx="9" ry="6" fill="#ff7b9c" opacity=".55"/>
-    ${mouth}${front}${prop}${trophy}</svg>`;
+  if(c.prop==="pumpkin") prop = `<g stroke="${OL}" stroke-width="3"><rect x="196" y="236" width="7" height="12" rx="2" fill="#3f8f44"/><ellipse cx="200" cy="264" rx="25" ry="19" fill="#ff8f1f"/></g><path d="M190 260 l5 -5 l5 5z M205 260 l5 -5 l5 5z M190 270 q10 8 20 0" fill="#3a1424" stroke="#3a1424" stroke-width="2"/>`;
+  if(c.prop==="flask") prop = `<g><path d="M200 196 h16 v20 l18 34 q3 8 -6 8 h-40 q-9 0 -6 -8 l18 -34z" fill="rgba(220,240,255,.85)" stroke="${OL}" stroke-width="3"/><path d="M189 238 h38 l7 12 q2 6 -5 6 h-42 q-7 0 -5 -6z" fill="#3cd17a"/></g>`;
+  const trophy = o.trophy ? `<g transform="translate(14 200)"><path d="M-20 -34 h40 v12 q0 22 -20 24 q-20 -2 -20 -24z" fill="#ffc23d" stroke="${OL}" stroke-width="3"/><rect x="-5" y="2" width="10" height="10" fill="#e0a21b"/><rect x="-15" y="12" width="30" height="7" rx="2" fill="#c98a12" stroke="${OL}" stroke-width="2"/></g>` : "";
+  const shoe = hero ? "#c8202b" : "#1f5eff";
+  const armR = o.point
+    ? `<g class="arm-r arm-pt">${pHose("M158 150 Q182 142 206 118")}<g transform="translate(206 118) rotate(-12)">${pPointer()}</g></g>`
+    : `<g class="arm-r">${pHose("M158 152 Q186 132 190 98")}${pGlove(192,90,200)}</g>`;
+  return `<svg viewBox="-50 -40 300 340" role="img" aria-label="Mascota: piña${c.hero?" superhéroe":key==="base"?"":" — "+esc(c.name)}"><defs><radialGradient id="g${id}" cx=".38" cy=".35" r=".75"><stop offset="0" stop-color="#ffd25a"/><stop offset=".6" stop-color="#f3a62a"/><stop offset="1" stop-color="#d1741a"/></radialGradient><clipPath id="${id}"><path d="${P_BODY}"/></clipPath></defs>
+    ${back}${pHose("M84 226 Q76 254 62 270")}${pHose("M116 226 Q124 254 138 270")}${pShoe(52,280,-1,shoe)}${pShoe(148,280,1,shoe)}
+    <g class="crown">${pCrown()}</g><path d="${P_BODY}" fill="url(#g${id})"/><g clip-path="url(#${id})">${pSkin()}${pat}</g><path d="${P_BODY}" fill="none" stroke="${OL}" stroke-width="6"/>
+    <g class="arm-l">${pHose("M42 160 Q20 186 44 204")}${pGlove(50,206,30)}</g>
+    ${face}${front}${armR}${prop}${trophy}</svg>`;
 }
 function mascotHTML(c, o={}){
   const anim = o.anim || c.anim || "bounce";
   const inner = c.costume==="own" && c.mascotImg ? imgTag(c.mascotImg, 'alt="Mascota"') : mascotSVG(c.costume, o);
-  return `<div class="mascot m-${anim}" style="--ms:${o.size||"160px"}">${inner}</div>`;
+  return `<div class="mascot m-${anim}${o.point?" m-point":""}" style="--ms:${o.size||"160px"}">${inner}</div>`;
 }
 const SV = inner => `<svg viewBox="0 0 1600 900" preserveAspectRatio="xMidYMid slice" aria-hidden="true">${inner}</svg>`;
-const SCENE_NAMES = {estadio:"Estadio", espacio:"Espacio", selva:"Selva", mar:"Fondo del mar", volcan:"Volcán", noche:"Noche de luna", pizarra:"Pizarra", cuaderno:"Cuaderno"};
+const SCENE_NAMES = {estadio:"Estadio", espacio:"Espacio", selva:"Selva", mar:"Fondo del mar", volcan:"Volcán", ciudad:"Ciudad de noche", noche:"Noche de luna", pizarra:"Pizarra", cuaderno:"Cuaderno"};
 const SCENES = {
   estadio(){ const r=rng(3), cols=["#ff5a5a","#ffd23f","#ffffff","#4fc3f7","#ff9f43","#a29bfe"]; let crowd="", st="";
     for(let y=262;y<414;y+=24) for(let x=6;x<1600;x+=22) crowd+=`<circle cx="${x+((y/24)%2)*11}" cy="${y}" r="7" fill="${cols[Math.floor(r()*6)]}" opacity="${(.5+r()*.45).toFixed(2)}"/>`;
@@ -164,8 +202,13 @@ const SCENES = {
   volcan(){ return SV(`<defs><linearGradient id="g-vol" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffbf69"/><stop offset=".55" stop-color="#ff6e5a"/><stop offset="1" stop-color="#6b2a4a"/></linearGradient></defs><rect width="1600" height="900" fill="url(#g-vol)"/><circle cx="300" cy="200" r="80" fill="#ffe9a8" opacity=".8"/><g fill="#7a5a5a" opacity=".45"><circle cx="830" cy="280" r="50"/><circle cx="870" cy="210" r="60"/><circle cx="820" cy="140" r="45"/></g><polygon points="540,900 760,340 900,340 1140,900" fill="#4a2a2a"/><path d="M760 340 Q830 380 900 340 L880 430 Q830 480 790 430Z" fill="#ff5a1f"/><path d="M0 760 Q400 700 800 770 T1600 740 V900 H0Z" fill="#3b2418"/><g fill="#2f5a2a"><ellipse cx="160" cy="770" rx="90" ry="24" transform="rotate(-20 160 770)"/><ellipse cx="230" cy="760" rx="90" ry="22" transform="rotate(25 230 760)"/><ellipse cx="1400" cy="760" rx="100" ry="24" transform="rotate(-25 1400 760)"/><ellipse cx="1470" cy="770" rx="90" ry="22" transform="rotate(20 1470 770)"/></g>`); },
   noche(){ const r=rng(13); let s=""; for(let i=0;i<90;i++) s+=`<circle cx="${(r()*1600).toFixed(0)}" cy="${(r()*600).toFixed(0)}" r="${(r()*2+.5).toFixed(1)}" fill="#fff" opacity="${(.3+r()*.6).toFixed(2)}"/>`;
     return SV(`<defs><linearGradient id="g-noc" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#3a1a6e"/><stop offset="1" stop-color="#0d0820"/></linearGradient></defs><rect width="1600" height="900" fill="url(#g-noc)"/>${s}<circle cx="1250" cy="210" r="115" fill="#fff4c2"/><circle cx="1210" cy="180" r="18" fill="#efe2a8"/><circle cx="1290" cy="250" r="12" fill="#efe2a8"/><path d="M0 720 Q300 600 650 700 T1300 690 T1600 650 V900 H0Z" fill="#1d1038"/><path d="M0 800 Q400 740 900 810 T1600 780 V900H0Z" fill="#120a26"/><path d="M260 780 L272 520 M270 560 Q230 490 196 486 M272 600 Q320 520 352 520" stroke="#120a26" stroke-width="16" fill="none" stroke-linecap="round"/>`); },
+  ciudad(){ const r=rng(21); let b="", w="";
+    for(let x=-20;x<1620;){ const bw=90+r()*110, h=220+r()*360, c=["#241a4a","#2d2160","#1c1440"][Math.floor(r()*3)]; b+=`<rect x="${x.toFixed(0)}" y="${(900-h).toFixed(0)}" width="${bw.toFixed(0)}" height="${h.toFixed(0)}" fill="${c}"/>`;
+      for(let wy=900-h+24; wy<880; wy+=38) for(let wx=x+14; wx<x+bw-20; wx+=30) if(r()<.45) w+=`<rect x="${wx.toFixed(0)}" y="${wy.toFixed(0)}" width="14" height="20" fill="#ffd166" opacity="${(.5+r()*.5).toFixed(2)}"/>`;
+      x+=bw+6; }
+    return SV(`<defs><linearGradient id="g-ciu" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#3b1d6e"/><stop offset=".7" stop-color="#c2427a"/><stop offset="1" stop-color="#ff8f5a"/></linearGradient></defs><rect width="1600" height="900" fill="url(#g-ciu)"/><g fill="#ffd166" opacity=".9"><polygon points="${starPts(1300,170,60,26)}" transform="rotate(12 1300 170)"/></g><path d="M1300 170 L900 -40 L1700 -40Z" fill="#ffd166" opacity=".12"/>${b}${w}`); },
   pizarra(){ const t=["a² + b² = c²","H₂O","π ≈ 3,14","E = mc²","2x + 3 = 7","√49 = 7","CO₂","¾ + ¼ = 1"], r=rng(17);
-    return SV(`<rect width="1600" height="900" fill="#1e3a2c"/><g fill="#f3efe2" opacity=".14" font-family="Bricolage Grotesque, sans-serif" font-weight="700">${t.map((s,i)=>{ const x=(80+(i%4)*400+r()*80).toFixed(0), y=(170+Math.floor(i/4)*500+r()*120).toFixed(0); return `<text x="${x}" y="${y}" font-size="${(50+r()*30).toFixed(0)}" transform="rotate(${(-8+r()*16).toFixed(0)} ${x} ${y})">${s}</text>`; }).join("")}</g><rect y="866" width="1600" height="34" fill="#7a5a3a"/>`); },
+    return SV(`<rect width="1600" height="900" fill="#1e3a2c"/><g fill="#f3efe2" opacity=".14" font-family="Alfa Slab One, serif">${t.map((s,i)=>{ const x=(80+(i%4)*400+r()*80).toFixed(0), y=(170+Math.floor(i/4)*500+r()*120).toFixed(0); return `<text x="${x}" y="${y}" font-size="${(50+r()*30).toFixed(0)}" transform="rotate(${(-8+r()*16).toFixed(0)} ${x} ${y})">${s}</text>`; }).join("")}</g><rect y="866" width="1600" height="34" fill="#7a5a3a"/>`); },
   cuaderno(){ let l=""; for(let y=60;y<900;y+=44) l+=`<line x1="0" y1="${y}" x2="1600" y2="${y}" stroke="#9cc3e8" stroke-width="2"/>`; return SV(`<rect width="1600" height="900" fill="#fbf8f1"/>${l}<line x1="170" y1="0" x2="170" y2="900" stroke="#e57373" stroke-width="3"/>`); }
 };
 const sceneCache = {};
@@ -199,6 +242,7 @@ const PACKS = {
   dinos:{name:"Dinosaurios", scene:"volcan", costume:"dino", palette:"volca", emojis:"🦕🌋🦴", music:"arcade", anim:"dance", bubble:"¡Rooaar! Entra en la partida"},
   miedo:{name:"Noche de miedo", scene:"noche", costume:"bruja", palette:"noche", emojis:"🎃👻🦇", music:"tension", anim:"dance", bubble:"Entra… si te atreves"},
   lab:{name:"Laboratorio", scene:"cuaderno", costume:"cienti", palette:"paper", emojis:"🧪🔬⚛️", music:"arcade", anim:"wave", bubble:"¡Experimento listo! Entra"},
+  heroe:{name:"Superpiña", scene:"ciudad", costume:"heroe", palette:"neon", emojis:"💥⚡🍍", music:"arcade", anim:"bounce", bubble:"¡Superpiña al rescate! Escribe el código"},
   pizarra:{name:"Pizarra clásica", scene:"pizarra", costume:"base", palette:"pizarra", emojis:"", music:"arcade", anim:"bounce", bubble:"¡Hola! Escribe el código"}
 };
 function applyPack(c, k){ const p = PACKS[k] || PACKS.pizarra; Object.assign(c, {pack:k, scene:p.scene, costume:p.costume, palette:p.palette, emojis:p.emojis, music:p.music, anim:p.anim, bubble:p.bubble, bg:null, mascotImg:null}); return c; }
@@ -249,7 +293,7 @@ function ambPreviewInner(c){
 function entryCustom(){ if(S.isTeacher && settings.entrySrc && settings.entrySrc!=="own"){ const q = quizzes.find(x=>x.id===settings.entrySrc); if(q) return q.custom; } return settings.entry; }
 function entryHTML(c, inner){
   return `<div class="entry t-${c.palette}">${sceneHTML(c)}<div class="veil" style="opacity:.1"></div>${particlesHTML(c,18)}
-    <div class="entry-m"><div class="bubble">${esc(c.bubble)}</div>${mascotHTML(c,{size:"220px"})}</div>
+    <div class="entry-m"><div class="bubble">${esc(c.bubble)}</div>${mascotHTML(c,{size:"220px", point:true})}</div>
     <div class="entry-card">${inner}</div></div>`;
 }
 function updateAmbPreview(){
