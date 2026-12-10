@@ -8,8 +8,8 @@ img{max-width:100%}
   --bg:#f4f5f9; --surface:#ffffff; --surface-2:#eef0f6; --ink:#171a2b; --muted:#646a82; --line:#dfe2ec;
   --accent:#1f5eff; --accent-ink:#ffffff; --sun:#ffc23d; --ok:#14935a; --warn:#c77700; --bad:#d63a3a;
   --g1:#d63a3a; --g2:#d98a00; --g3:#2f7de1; --g4:#14935a;
-  --font-display:"Bricolage Grotesque", "Trebuchet MS", system-ui, sans-serif;
-  --font-body:"Figtree", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-display:"Alfa Slab One", "Rockwell", Georgia, serif;
+  --font-body:"Bree Serif", Georgia, "Times New Roman", serif;
   --r:12px;
 }
 @media (prefers-color-scheme: dark){:root:not([data-theme="light"]){
@@ -202,6 +202,11 @@ button.answer:hover{transform:translateY(-2px)}
 .m-sad{transform:rotate(-7deg) translateY(4%);filter:saturate(.55)}
 .prop-ball{animation:juggle .8s ease-in-out infinite alternate;transform-box:fill-box}
 @keyframes juggle{from{transform:translateY(0)}to{transform:translateY(-26px)}}
+/* La piña señala (pantalla de entrada) y mueve las hojas */
+.mascot .arm-pt{transform-box:fill-box;transform-origin:0% 100%;animation:point 1.2s ease-in-out infinite}
+@keyframes point{0%,50%,100%{transform:rotate(0) translateX(0)}25%,75%{transform:rotate(-6deg) translateX(6%)}}
+.m-point .crown{transform-box:fill-box;transform-origin:50% 100%;animation:sway 1.2s ease-in-out infinite}
+@keyframes sway{0%,100%{transform:rotate(-3deg)}50%{transform:rotate(3deg)}}
 @media (prefers-reduced-motion:reduce){.mascot,.mascot *,.fx span{animation:none!important}}
 .bubble{background:#ffffff;color:#1b1b2b;border-radius:18px;padding:10px 16px;font-family:var(--font-display);font-weight:800;font-size:1.1rem;position:relative;box-shadow:0 6px 18px rgba(0,0,0,.2);max-width:260px;text-align:center;text-wrap:balance}
 .bubble::after{content:"";position:absolute;left:50%;bottom:-9px;margin-left:-9px;border:9px solid transparent;border-bottom:0;border-top-color:#ffffff}
@@ -342,3 +347,6 @@ ul.fmt{margin:0;padding-left:18px;display:flex;flex-direction:column;gap:5px;fon
 .mat-h{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
 .mat-h h3{margin:0;font-size:1.05rem}
 .g-peek i{font-style:normal;color:var(--muted)}
+
+/* Fuente «Periódico»: Alfa Slab One solo tiene un grosor; no inventar negritas en títulos */
+h1,h2,h3,.brand,.qnum,.ans-in .let,.grade,.codein,.summary .v,.s-title,.bigcode,.s-btn,.timer,.answer .lt,.answer .cnt,.podium .blk,.fb .big,.bubble,.mn,.g-name,.code{font-synthesis:none}
