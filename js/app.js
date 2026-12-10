@@ -1124,7 +1124,7 @@ function playerOpen(code, nick){
   G.unsubs.push(FB.watchDoc("games/"+code, d=>{ if(d) playerState(d); }));
 }
 function paintPlayerLobby(n){
-  paint(`<div class="lobby"><div class="lobby-m"><div class="bubble">¡Ya estás dentro, ${esc(G.nick)}!</div>${M({size:"190px"})}</div>
+  paint(`<div class="lobby"><div class="lobby-m"><div class="bubble">¡Ya estás dentro, ${esc(G.nick)}!</div>${M({size:"190px", anim:"moon"})}</div>
     <div class="joinbox"><h2 class="s-title" style="font-size:1.6rem">Espera a que empiece la partida</h2><p class="s-sub">${n} ${n===1?"jugador":"jugadores"} en la sala</p></div></div>`);
 }
 function playerState(d){
