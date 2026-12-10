@@ -975,6 +975,8 @@ function stageBar(){
 }
 function paint(inner){ $("#sct").innerHTML = stageBar() + `<div class="s-main">${inner}</div>`; }
 const M = (o) => mascotHTML(G.custom, o);
+/* Durante las preguntas: la piña del moonwalk y la Superpiña se turnan (si el quiz usa una mascota propia, se mantiene). */
+const MQ = (o) => G.custom && G.custom.costume==="own" && G.custom.mascotImg ? M(o) : mascotHTML({costume: (G.qi||0)%2 ? "heroe" : "base"}, {...o, anim:"moon"});
 const pts = (ms, limit) => Math.max(0, Math.round(1000*(1-.5*Math.min(1, ms/(limit*1000)))));
 
 /* ---------- host (teacher screen) ---------- */
@@ -1041,7 +1043,7 @@ function paintHostQuestion(){
   const q = G.pub[G.qi];
   paint(`<div class="center">${typePill(q)}</div><h1 class="s-title">${esc(q.text)}</h1>
     ${q.img?imgTag(q.img, 'class="qimg" alt=""'):""}
-    <div class="mid"><div class="timer" id="tm">${q.time}</div>${M({size:"92px"})}<div class="center"><div class="bigcode" id="na" style="font-size:2.6rem;letter-spacing:0">0</div><span class="s-sub">respuestas</span></div>
+    <div class="mid"><div class="timer" id="tm">${q.time}</div>${MQ({size:"92px"})}<div class="center"><div class="bigcode" id="na" style="font-size:2.6rem;letter-spacing:0">0</div><span class="s-sub">respuestas</span></div>
       <button class="s-btn" data-action="hostskip">Mostrar respuesta</button></div>
     ${showQHTML(q)}`);
 }
@@ -1124,7 +1126,7 @@ function playerOpen(code, nick){
   G.unsubs.push(FB.watchDoc("games/"+code, d=>{ if(d) playerState(d); }));
 }
 function paintPlayerLobby(n){
-  paint(`<div class="lobby"><div class="lobby-m"><div class="bubble">¡Ya estás dentro, ${esc(G.nick)}!</div>${M({size:"190px"})}</div>
+  paint(`<div class="lobby"><div class="lobby-m"><div class="bubble">¡Ya estás dentro, ${esc(G.nick)}!</div>${M({size:"190px", anim:"moon"})}</div>
     <div class="joinbox"><h2 class="s-title" style="font-size:1.6rem">Espera a que empiece la partida</h2><p class="s-sub">${n} ${n===1?"jugador":"jugadores"} en la sala</p></div></div>`);
 }
 function playerState(d){
@@ -1159,7 +1161,7 @@ function answerUI(q){
 function paintAnswerUI(){ const box=$("#ansbox"); if(box && G.sel) box.innerHTML = answerUI(curQ()); }
 function questionScreen(q, score){
   resetSel(q);
-  paint(`<div class="mid"><div class="timer" id="tm">${q.time}</div>${M({size:"80px"})}<span class="pill" style="background:var(--s-panel);border:1px solid var(--s-line);padding:6px 12px;border-radius:999px;font-weight:700">${score} pts</span></div>
+  paint(`<div class="mid"><div class="timer" id="tm">${q.time}</div>${MQ({size:"80px"})}<span class="pill" style="background:var(--s-panel);border:1px solid var(--s-line);padding:6px 12px;border-radius:999px;font-weight:700">${score} pts</span></div>
     <div class="center">${typePill(q)}</div>
     <h1 class="s-title">${esc(q.text)}</h1>
     ${q.img?imgTag(q.img, 'class="qimg" alt=""'):""}

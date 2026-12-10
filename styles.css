@@ -207,6 +207,12 @@ button.answer:hover{transform:translateY(-2px)}
 @keyframes point{0%,50%,100%{transform:rotate(0) translateX(0)}25%,75%{transform:rotate(-6deg) translateX(6%)}}
 .m-point .crown{transform-box:fill-box;transform-origin:50% 100%;animation:sway 1.2s ease-in-out infinite}
 @keyframes sway{0%,100%{transform:rotate(-3deg)}50%{transform:rotate(3deg)}}
+/* Moonwalk: se desliza hacia atrás; al volver se gira para seguir yendo hacia atrás */
+.m-moon{animation:moonSlide 6s linear infinite}
+@keyframes moonSlide{0%{transform:translateX(35%) scaleX(1)}47%{transform:translateX(-35%) scaleX(1)}50%{transform:translateX(-35%) scaleX(-1)}97%{transform:translateX(35%) scaleX(-1)}100%{transform:translateX(35%) scaleX(1)}}
+.m-moon .leg{transform-box:fill-box;transform-origin:100% 100%;animation:moonStep 1s ease-in-out infinite}
+.m-moon .leg-r{animation-delay:-.5s}
+@keyframes moonStep{0%{transform:translateX(0) rotate(0)}45%{transform:translateX(-22%) rotate(0)}55%{transform:translateX(-22%) rotate(14deg)}100%{transform:translateX(0) rotate(14deg)}}
 @media (prefers-reduced-motion:reduce){.mascot,.mascot *,.fx span{animation:none!important}}
 .bubble{background:#ffffff;color:#1b1b2b;border-radius:18px;padding:10px 16px;font-family:var(--font-display);font-weight:800;font-size:1.1rem;position:relative;box-shadow:0 6px 18px rgba(0,0,0,.2);max-width:260px;text-align:center;text-wrap:balance}
 .bubble::after{content:"";position:absolute;left:50%;bottom:-9px;margin-left:-9px;border:9px solid transparent;border-bottom:0;border-top-color:#ffffff}
