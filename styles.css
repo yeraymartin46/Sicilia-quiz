@@ -136,6 +136,9 @@ details.match .inner{padding:0 14px 14px}
 .s-bar .pill{background:var(--s-panel);border:1px solid var(--s-line);padding:6px 12px;border-radius:999px;font-weight:700;font-variant-numeric:tabular-nums}
 .s-bar .sbtn{background:var(--s-panel);border:1px solid var(--s-line);color:var(--s-fg);padding:7px 12px;border-radius:10px;font-weight:600}
 .s-main{flex:1;display:flex;flex-direction:column;gap:18px;max-width:1100px;width:100%;margin:0 auto;padding-top:18px}
+/* Contingut centrat verticalment (sobretot en pantalla completa); si no hi cap, comença a dalt i es pot desplaçar */
+.s-main > :first-child{margin-top:auto}
+.s-main > :last-child{margin-bottom:auto}
 .s-title{font-family:var(--font-display);font-weight:800;font-size:clamp(1.5rem,3.6vw,2.6rem);text-align:center;line-height:1.15;text-wrap:balance}
 .s-sub{text-align:center;opacity:.8}
 .bigcode{font-family:var(--font-display);font-weight:800;font-size:clamp(3rem,11vw,6.5rem);letter-spacing:.12em;text-align:center;color:var(--s-acc);font-variant-numeric:tabular-nums;line-height:1}
