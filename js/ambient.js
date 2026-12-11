@@ -9,23 +9,23 @@ const LS = {
 const uid = () => Math.random().toString(36).slice(2, 10);
 const DOMAIN = "iesicilia.cat";
 function toast(msg){ document.querySelectorAll(".toast").forEach(x=>x.remove()); const t=document.createElement("div"); t.className="toast"; t.setAttribute("role","status"); t.textContent=msg; document.body.appendChild(t); setTimeout(()=>t.remove(), Math.max(2600, String(msg).length*70)); }
-function fmtDate(iso){ const d=new Date(iso); return d.toLocaleDateString("es-ES",{day:"numeric",month:"short",year:"numeric"}); }
+function fmtDate(iso){ const d=new Date(iso); return d.toLocaleDateString("ca-ES",{day:"numeric",month:"short",year:"numeric"}); }
 function rng(seed){ let s=seed>>>0; return ()=>{ s=(s*1664525+1013904223)>>>0; return s/4294967296; }; }
 
 /* ---------- themes & music ---------- */
 const THEMES = {
-  pizarra:{name:"Pizarra", c:["#1e3a2c","#e9b949","#79c3df","#ea7d6f","#b6da78"]},
-  neon:{name:"Neón", c:["#110a28","#ff3ea5","#21d8de","#f9c80e","#8a6bff"]},
+  pizarra:{name:"Pissarra", c:["#1e3a2c","#e9b949","#79c3df","#ea7d6f","#b6da78"]},
+  neon:{name:"Neó", c:["#110a28","#ff3ea5","#21d8de","#f9c80e","#8a6bff"]},
   mar:{name:"Mediterrani", c:["#0b4466","#ff8a3d","#3fd3e6","#ffd43b","#9be15d"]},
   volca:{name:"Volcà", c:["#2d0f0c","#ff5a36","#ffb020","#f5e6c8","#c46bff"]},
-  paper:{name:"Cuaderno", c:["#fbf8f1","#2856d8","#d8342a","#178a4c","#b7790a"]}
+  paper:{name:"Quadern", c:["#fbf8f1","#2856d8","#d8342a","#178a4c","#b7790a"]}
 };
 const PRESETS = {
-  none:{name:"Sin música"},
+  none:{name:"Sense música"},
   arcade:{name:"Arcade", bpm:150, wave:"square", vol:.035, lead:[72,76,79,76,74,77,81,77,72,76,79,84,83,79,74,71], bass:[48,48,53,55], bwave:"triangle"},
-  tension:{name:"Cuenta atrás", bpm:112, wave:"sawtooth", vol:.025, lead:[69,null,72,null,69,null,75,74,69,null,72,null,68,null,71,null], bass:[45,45,44,44], bwave:"triangle"},
-  relax:{name:"Tranquila", bpm:84, wave:"sine", vol:.06, lead:[67,71,74,71,64,67,71,67,65,69,72,69,62,67,71,74], bass:[43,40,41,38], bwave:"sine"},
-  fiesta:{name:"Fiesta", bpm:128, wave:"triangle", vol:.07, lead:[76,79,83,79,77,81,84,81,74,77,81,77,76,79,83,88], bass:[52,57,50,55], bwave:"square"}
+  tension:{name:"Compte enrere", bpm:112, wave:"sawtooth", vol:.025, lead:[69,null,72,null,69,null,75,74,69,null,72,null,68,null,71,null], bass:[45,45,44,44], bwave:"triangle"},
+  relax:{name:"Tranquil·la", bpm:84, wave:"sine", vol:.06, lead:[67,71,74,71,64,67,71,67,65,69,72,69,62,67,71,74], bass:[43,40,41,38], bwave:"sine"},
+  fiesta:{name:"Festa", bpm:128, wave:"triangle", vol:.07, lead:[76,79,83,79,77,81,84,81,74,77,81,77,76,79,83,88], bass:[52,57,50,55], bwave:"square"}
 };
 /* Large/animated images are stored apart as "media:<id>"; their blob URLs live here once loaded. */
 const mediaURL = {};
@@ -84,23 +84,23 @@ const Music = {
   stop(){ this.token++; if(this.src){ try{ this.src.stop(); }catch(e){} this.src=null; } clearInterval(this.timer); this.timer=null; if(this.audio){ this.audio.pause(); this.audio=null; } }
 };
 let customAudio = {}; // quizId -> blob URL (kept in memory only)
-THEMES.cesped = {name:"Césped", c:["#123f25","#ffd23f","#4fc3f7","#ff7a5c","#f2f2f2"]};
-THEMES.noche = {name:"Noche", c:["#1a0f33","#ff8f1f","#b98cff","#7bea9c","#ffe066"]};
+THEMES.cesped = {name:"Gespa", c:["#123f25","#ffd23f","#4fc3f7","#ff7a5c","#f2f2f2"]};
+THEMES.noche = {name:"Nit", c:["#1a0f33","#ff8f1f","#b98cff","#7bea9c","#ffe066"]};
 
 /* ---------- ambientaciones: costumes, scenes, packs ---------- */
 const COSTUMES = {
-  base:{name:"Sin disfraz"},
-  heroe:{name:"Superhéroe", hero:true},
-  pina:{name:"Futbolista con cinta", band:"#e53935", prop:"ball"},
+  base:{name:"Sense disfressa"},
+  heroe:{name:"Superheroi", hero:true},
+  pina:{name:"Futbolista amb cinta", band:"#e53935", prop:"ball"},
   futbol:{name:"Futbolista", pattern:"jersey", prop:"ball"},
   astro:{name:"Astronauta", pattern:"suit", hat:"helmet", prop:"star"},
   explo:{name:"Exploradora", hat:"safari", prop:"lupa"},
-  buzo:{name:"Buceador", hat:"mask", prop:"bubbles"},
-  dino:{name:"Dinosaurio", back:"spikes", tail:true},
-  bruja:{name:"Bruja", hat:"witch", prop:"pumpkin"},
+  buzo:{name:"Bussejador", hat:"mask", prop:"bubbles"},
+  dino:{name:"Dinosaure", back:"spikes", tail:true},
+  bruja:{name:"Bruixa", hat:"witch", prop:"pumpkin"},
   cienti:{name:"Científica", pattern:"coat", hat:"goggles", prop:"flask"}
 };
-const ANIMS = {bounce:"Botar", float:"Flotar", wave:"Saludar", dance:"Bailar", moon:"Moonwalk"};
+const ANIMS = {bounce:"Saltar", float:"Surar", wave:"Saludar", dance:"Ballar", moon:"Moonwalk"};
 let MID = 0;
 function starPts(cx, cy, R, r){ const p=[]; for(let i=0;i<10;i++){ const a=Math.PI/5*i-Math.PI/2, rr=i%2?r:R; p.push((cx+rr*Math.cos(a)).toFixed(1)+","+(cy+rr*Math.sin(a)).toFixed(1)); } return p.join(" "); }
 /* La piña: protagonista oficial. Estilo cartoon retro: contorno grueso, brazos de goma, guantes y zapatillas. */
@@ -170,7 +170,7 @@ function mascotSVG(key, o={}){
   const armR = o.point
     ? `<g class="arm-r arm-pt">${pHose("M158 150 Q182 142 206 118")}<g transform="translate(206 118) rotate(-12)">${pPointer()}</g></g>`
     : `<g class="arm-r">${pHose("M158 152 Q186 132 190 98")}${pGlove(192,90,200)}</g>`;
-  return `<svg viewBox="-50 -40 300 340" role="img" aria-label="Mascota: piña${c.hero?" superhéroe":key==="base"?"":" — "+esc(c.name)}"><defs><radialGradient id="g${id}" cx=".38" cy=".35" r=".75"><stop offset="0" stop-color="#ffd25a"/><stop offset=".6" stop-color="#f3a62a"/><stop offset="1" stop-color="#d1741a"/></radialGradient><clipPath id="${id}"><path d="${P_BODY}"/></clipPath></defs>
+  return `<svg viewBox="-50 -40 300 340" role="img" aria-label="Mascota: pinya${c.hero?" superheroi":key==="base"?"":" — "+esc(c.name)}"><defs><radialGradient id="g${id}" cx=".38" cy=".35" r=".75"><stop offset="0" stop-color="#ffd25a"/><stop offset=".6" stop-color="#f3a62a"/><stop offset="1" stop-color="#d1741a"/></radialGradient><clipPath id="${id}"><path d="${P_BODY}"/></clipPath></defs>
     ${back}<g class="leg leg-l">${pHose("M84 226 Q76 254 62 270")}${pShoe(52,280,o.anim==="moon"?1:-1,shoe)}</g><g class="leg leg-r">${pHose("M116 226 Q124 254 138 270")}${pShoe(148,280,1,shoe)}</g>
     <g class="crown">${pCrown()}</g><path d="${P_BODY}" fill="url(#g${id})"/><g clip-path="url(#${id})">${pSkin()}${pat}</g><path d="${P_BODY}" fill="none" stroke="${OL}" stroke-width="6"/>
     <g class="arm-l">${pHose("M42 160 Q20 186 44 204")}${pGlove(50,206,30)}</g>
@@ -182,7 +182,7 @@ function mascotHTML(c, o={}){
   return `<div class="mascot m-${anim}${o.point?" m-point":""}" style="--ms:${o.size||"160px"}">${inner}</div>`;
 }
 const SV = inner => `<svg viewBox="0 0 1600 900" preserveAspectRatio="xMidYMid slice" aria-hidden="true">${inner}</svg>`;
-const SCENE_NAMES = {estadio:"Estadio", espacio:"Espacio", selva:"Selva", mar:"Fondo del mar", volcan:"Volcán", ciudad:"Ciudad de noche", noche:"Noche de luna", pizarra:"Pizarra", cuaderno:"Cuaderno"};
+const SCENE_NAMES = {estadio:"Estadi", espacio:"Espai", selva:"Selva", mar:"Fons del mar", volcan:"Volcà", ciudad:"Ciutat de nit", noche:"Nit de lluna", pizarra:"Pissarra", cuaderno:"Quadern"};
 const SCENES = {
   estadio(){ const r=rng(3), cols=["#ff5a5a","#ffd23f","#ffffff","#4fc3f7","#ff9f43","#a29bfe"]; let crowd="", st="";
     for(let y=262;y<414;y+=24) for(let x=6;x<1600;x+=22) crowd+=`<circle cx="${x+((y/24)%2)*11}" cy="${y}" r="7" fill="${cols[Math.floor(r()*6)]}" opacity="${(.5+r()*.45).toFixed(2)}"/>`;
@@ -216,18 +216,18 @@ function sceneHTML(c){ const inner = c.scene==="photo" && c.bg ? imgTag(c.bg, 'a
 function emojiList(s){ s = s||""; let arr; try{ arr = [...new Intl.Segmenter("es",{granularity:"grapheme"}).segment(s)].map(x=>x.segment); }catch(e){ arr = Array.from(s); } return arr.filter(x=>x.trim()).slice(0,4); }
 function emojiList2(s){ try{ return [...new Intl.Segmenter("es",{granularity:"grapheme"}).segment(s)].map(x=>x.segment).filter(x=>x.trim()); }catch(e){ return Array.from(s).filter(x=>x.trim()); } }
 const EMOJI_MENU = {
-  "Deportes":"⚽🏀🏐🏈⚾🎾🏓🏸🥅🏒🏑🏏🥊🥋⛳🏹🛹⛸️🎿🏊🚴🤸🏃🏆🥇🏅🎯⏱️👟",
-  "Ciencia":"🧪🔬🔭⚛️🧬🧲💡🔋⚙️🌡️🧫🦠💊🩺🧠",
-  "Lengua y letras":"📚📖✏️🖊️📝📜🔤🔠💬🗣️🎭📰✒️",
+  "Esports":"⚽🏀🏐🏈⚾🎾🏓🏸🥅🏒🏑🏏🥊🥋⛳🏹🛹⛸️🎿🏊🚴🤸🏃🏆🥇🏅🎯⏱️👟",
+  "Ciència":"🧪🔬🔭⚛️🧬🧲💡🔋⚙️🌡️🧫🦠💊🩺🧠",
+  "Llengua i lletres":"📚📖✏️🖊️📝📜🔤🔠💬🗣️🎭📰✒️",
   "Mates":"➕➖✖️➗🔢📐📏🧮💯📊📈🎲",
-  "Historia y geografía":"🏛️🗺️🌍🌎🌏🧭🏰⚔️🛡️👑🗿⛩️🏺🗽",
-  "Naturaleza":"🌿🌳🌵🌸🌻🍀🍁🍂🌊🔥❄️⭐🌙☀️🌈⚡☁️🌋",
-  "Animales":"🐶🐱🦁🐯🐼🐨🐸🐵🦊🐻🐧🦜🐠🐙🐬🦕🦖🐝🦋🐞",
-  "Comida":"🍍🍎🍌🍓🍉🍕🍔🌮🍩🍪🍫🍿🥕🥦",
-  "Música y arte":"🎵🎶🎸🎹🥁🎺🎻🎤🎨🖌️🎬📷",
-  "Fiestas":"🎃👻🦇🎄🎅❄️🎁🎉🎊🎈🥳🐰💝",
-  "Espacio y viajes":"🚀🛸🪐🌠✈️🚂🚗⛵🗼",
-  "Caras y símbolos":"😀😎🤓🤩😂🤔😱❤️💛💚💙💜✨💥💫✅❓❗"
+  "Història i geografia":"🏛️🗺️🌍🌎🌏🧭🏰⚔️🛡️👑🗿⛩️🏺🗽",
+  "Natura":"🌿🌳🌵🌸🌻🍀🍁🍂🌊🔥❄️⭐🌙☀️🌈⚡☁️🌋",
+  "Animals":"🐶🐱🦁🐯🐼🐨🐸🐵🦊🐻🐧🦜🐠🐙🐬🦕🦖🐝🦋🐞",
+  "Menjar":"🍍🍎🍌🍓🍉🍕🍔🌮🍩🍪🍫🍿🥕🥦",
+  "Música i art":"🎵🎶🎸🎹🥁🎺🎻🎤🎨🖌️🎬📷",
+  "Festes":"🎃👻🦇🎄🎅❄️🎁🎉🎊🎈🥳🐰💝",
+  "Espai i viatges":"🚀🛸🪐🌠✈️🚂🚗⛵🗼",
+  "Cares i símbols":"😀😎🤓🤩😂🤔😱❤️💛💚💙💜✨💥💫✅❓❗"
 };
 function particlesHTML(c, n=16){
   const em = emojiList(c.emojis); if(!em.length) return `<div class="fx"></div>`;
@@ -235,56 +235,61 @@ function particlesHTML(c, n=16){
   return `<div class="fx">${h}</div>`;
 }
 const PACKS = {
-  pinas:{name:"Fútbol y piñas", scene:"estadio", costume:"pina", palette:"cesped", emojis:"⚽🍍🏆", music:"fiesta", anim:"bounce", bubble:"¡Escribe el código y salta al campo!"},
-  espacio:{name:"Viaje espacial", scene:"espacio", costume:"astro", palette:"neon", emojis:"🚀⭐🪐", music:"tension", anim:"float", bubble:"¡Cuenta atrás! Escribe el código"},
-  selva:{name:"Expedición a la selva", scene:"selva", costume:"explo", palette:"pizarra", emojis:"🦜🌿🐒", music:"relax", anim:"wave", bubble:"¡Nos vamos de expedición!"},
-  mar:{name:"Fondo del mar", scene:"mar", costume:"buzo", palette:"mar", emojis:"🐠🫧🐙", music:"relax", anim:"float", bubble:"¡Al agua! Escribe el código"},
-  dinos:{name:"Dinosaurios", scene:"volcan", costume:"dino", palette:"volca", emojis:"🦕🌋🦴", music:"arcade", anim:"dance", bubble:"¡Rooaar! Entra en la partida"},
-  miedo:{name:"Noche de miedo", scene:"noche", costume:"bruja", palette:"noche", emojis:"🎃👻🦇", music:"tension", anim:"dance", bubble:"Entra… si te atreves"},
-  lab:{name:"Laboratorio", scene:"cuaderno", costume:"cienti", palette:"paper", emojis:"🧪🔬⚛️", music:"arcade", anim:"wave", bubble:"¡Experimento listo! Entra"},
-  heroe:{name:"Superpiña", scene:"ciudad", costume:"heroe", palette:"neon", emojis:"💥⚡🍍", music:"arcade", anim:"bounce", bubble:"¡Superpiña al rescate! Escribe el código"},
-  pizarra:{name:"Pizarra clásica", scene:"pizarra", costume:"base", palette:"pizarra", emojis:"", music:"arcade", anim:"bounce", bubble:"¡Hola! Escribe el código"}
+  pinas:{name:"Futbol i pinyes", scene:"estadio", costume:"pina", palette:"cesped", emojis:"⚽🍍🏆", music:"fiesta", anim:"bounce", bubble:"Escriu el codi i salta al camp!"},
+  espacio:{name:"Viatge espacial", scene:"espacio", costume:"astro", palette:"neon", emojis:"🚀⭐🪐", music:"tension", anim:"float", bubble:"Compte enrere! Escriu el codi"},
+  selva:{name:"Expedició a la selva", scene:"selva", costume:"explo", palette:"pizarra", emojis:"🦜🌿🐒", music:"relax", anim:"wave", bubble:"Marxem d’expedició!"},
+  mar:{name:"Fons del mar", scene:"mar", costume:"buzo", palette:"mar", emojis:"🐠🫧🐙", music:"relax", anim:"float", bubble:"A l’aigua! Escriu el codi"},
+  dinos:{name:"Dinosaures", scene:"volcan", costume:"dino", palette:"volca", emojis:"🦕🌋🦴", music:"arcade", anim:"dance", bubble:"Rooaar! Entra a la partida"},
+  miedo:{name:"Nit de por", scene:"noche", costume:"bruja", palette:"noche", emojis:"🎃👻🦇", music:"tension", anim:"dance", bubble:"Entra… si goses"},
+  lab:{name:"Laboratori", scene:"cuaderno", costume:"cienti", palette:"paper", emojis:"🧪🔬⚛️", music:"arcade", anim:"wave", bubble:"Experiment a punt! Entra"},
+  heroe:{name:"Superpinya", scene:"ciudad", costume:"heroe", palette:"neon", emojis:"💥⚡🍍", music:"arcade", anim:"bounce", bubble:"Superpinya al rescat! Escriu el codi"},
+  pizarra:{name:"Pissarra clàssica", scene:"pizarra", costume:"base", palette:"pizarra", emojis:"", music:"arcade", anim:"bounce", bubble:"Hola! Escriu el codi"}
 };
+// Default welcome messages from before the app was in Catalan, so saved quizzes switch language too
+const OLD_BUBBLES = {"¡Escribe el código y salta al campo!":PACKS.pinas.bubble, "¡Cuenta atrás! Escribe el código":PACKS.espacio.bubble, "¡Nos vamos de expedición!":PACKS.selva.bubble,
+  "¡Al agua! Escribe el código":PACKS.mar.bubble, "¡Rooaar! Entra en la partida":PACKS.dinos.bubble, "Entra… si te atreves":PACKS.miedo.bubble, "¡Experimento listo! Entra":PACKS.lab.bubble,
+  "¡Superpiña al rescate! Escribe el código":PACKS.heroe.bubble, "¡Hola! Escribe el código":PACKS.pizarra.bubble};
 function applyPack(c, k){ const p = PACKS[k] || PACKS.pizarra; Object.assign(c, {pack:k, scene:p.scene, costume:p.costume, palette:p.palette, emojis:p.emojis, music:p.music, anim:p.anim, bubble:p.bubble, bg:null, mascotImg:null}); return c; }
 function packCustom(k){ return applyPack({}, k); }
 function normCustom(c){
   c = c || {};
   if(!c.scene){ const k = c.pack || ({pizarra:"pizarra",neon:"espacio",mar:"mar",volca:"dinos",paper:"lab"}[c.theme]) || "pizarra"; const m=c.music, bg=c.bg; applyPack(c, k); if(m && !c.pack) c.music=m; if(bg){ c.bg=bg; c.scene="photo"; } }
+  if(OLD_BUBBLES[c.bubble]) c.bubble = OLD_BUBBLES[c.bubble]; // old Spanish default messages -> Catalan
   delete c.theme; return c;
 }
-function packName(c){ return PACKS[c.pack]?.name || "Personalizada"; }
+function packName(c){ return PACKS[c.pack]?.name || "Personalitzada"; }
 function ambEditorHTML(c, ctx){
   const packs = Object.entries(PACKS).map(([k,p])=>{ const pc = packCustom(k);
     return `<button class="pack" data-action="pack" data-v="${k}" aria-pressed="${c.pack===k}"><span class="pk-prev">${sceneHTML(pc)}${mascotHTML(pc,{size:"58px",anim:"none"})}</span><span class="nm">${p.name}</span></button>`; }).join("");
-  const costumeOpts = Object.entries(COSTUMES).map(([k,v])=>`<option value="${k}" ${c.costume===k?"selected":""}>${v.name}</option>`).join("") + (c.mascotImg?`<option value="own" ${c.costume==="own"?"selected":""}>Mi imagen</option>`:"");
-  const sceneOpts = Object.entries(SCENE_NAMES).map(([k,v])=>`<option value="${k}" ${c.scene===k?"selected":""}>${v}</option>`).join("") + (c.bg?`<option value="photo" ${c.scene==="photo"?"selected":""}>Mi foto</option>`:"");
-  return `<div class="field"><span class="label">Galería</span><div class="packs">${packs}</div></div>
-      <div class="field emo-sec"><span class="label">😀 Emojis que flotan (elige hasta 4)</span>
-        <div class="row emo-row">${emojiList(c.emojis).map((x,i)=>`<button class="emo-chip" data-action="emojidel" data-i="${i}" title="Quitar" aria-label="Quitar ${x}">${x}<small>✕</small></button>`).join("") || `<span class="hint">Sin emojis</span>`}</div>
+  const costumeOpts = Object.entries(COSTUMES).map(([k,v])=>`<option value="${k}" ${c.costume===k?"selected":""}>${v.name}</option>`).join("") + (c.mascotImg?`<option value="own" ${c.costume==="own"?"selected":""}>La meva imatge</option>`:"");
+  const sceneOpts = Object.entries(SCENE_NAMES).map(([k,v])=>`<option value="${k}" ${c.scene===k?"selected":""}>${v}</option>`).join("") + (c.bg?`<option value="photo" ${c.scene==="photo"?"selected":""}>La meva foto</option>`:"");
+  return `<div class="field"><span class="label">Galeria</span><div class="packs">${packs}</div></div>
+      <div class="field emo-sec"><span class="label">😀 Emojis que suren (tria’n fins a 4)</span>
+        <div class="row emo-row">${emojiList(c.emojis).map((x,i)=>`<button class="emo-chip" data-action="emojidel" data-i="${i}" title="Treure" aria-label="Treure ${x}">${x}<small>✕</small></button>`).join("") || `<span class="hint">Sense emojis</span>`}</div>
         <div class="emo-bank">
-          <div class="emo-cats">${Object.keys(EMOJI_MENU).map(g=>`<button class="emo-cat" data-action="emocat" data-v="${g}" aria-pressed="${(S.emoCat||"Deportes")===g}">${emojiList2(EMOJI_MENU[g])[0]} ${g}</button>`).join("")}</div>
-          <div class="emo-grid">${emojiList2(EMOJI_MENU[S.emoCat]||EMOJI_MENU.Deportes).map(x=>`<button class="emo-pick" data-action="emopick" data-v="${x}" aria-pressed="${emojiList(c.emojis).includes(x)}" title="${emojiList(c.emojis).includes(x)?"Quitar":"Añadir"}">${x}</button>`).join("")}</div>
-          <p class="hint">Toca un emoji para ponerlo o quitarlo. Máximo 4.</p>
+          <div class="emo-cats">${Object.keys(EMOJI_MENU).map(g=>`<button class="emo-cat" data-action="emocat" data-v="${g}" aria-pressed="${(S.emoCat||"Esports")===g}">${emojiList2(EMOJI_MENU[g])[0]} ${g}</button>`).join("")}</div>
+          <div class="emo-grid">${emojiList2(EMOJI_MENU[S.emoCat]||EMOJI_MENU.Esports).map(x=>`<button class="emo-pick" data-action="emopick" data-v="${x}" aria-pressed="${emojiList(c.emojis).includes(x)}" title="${emojiList(c.emojis).includes(x)?"Treure":"Afegir"}">${x}</button>`).join("")}</div>
+          <p class="hint">Toca un emoji per posar-lo o treure’l. Màxim 4.</p>
         </div>
-        ${emojiList(c.emojis).length?`<button class="btn small ghost" style="align-self:flex-start" data-action="emojiclr">Quitar todos</button>`:""}</div>
-    <details class="diy" id="diy" ${S.diyOpen?"open":""}><summary>Hazlo tú: mascota y fondo</summary><div class="stack">
-      <div class="field"><span class="label">Disfraz de la mascota</span><select class="inp" data-amb="costume">${costumeOpts}</select>
-        <label class="btn small" style="align-self:flex-start">Subir mi propia mascota<input type="file" accept="image/*" hidden data-upload="mascot"></label></div>
-      <div class="field"><span class="label">Animación</span><select class="inp" data-amb="anim">${Object.entries(ANIMS).map(([k,v])=>`<option value="${k}" ${c.anim===k?"selected":""}>${v}</option>`).join("")}</select></div>
-      <div class="field"><span class="label">Mensaje de bienvenida</span><input data-amb="bubble" value="${esc(c.bubble)}" maxlength="60"></div>
-      <div class="field"><span class="label">Fondo</span><select class="inp" data-amb="scene">${sceneOpts}</select>
-        <label class="btn small" style="align-self:flex-start">Subir foto de fondo<input type="file" accept="image/*" hidden data-upload="bg"></label></div>
-      ${ctx==="quiz"?`<div class="field"><span class="label">Colores de las respuestas</span><div class="themes">${Object.entries(THEMES).map(([k,t])=>`<button class="theme-opt" data-action="palette" data-v="${k}" aria-pressed="${c.palette===k}"><span class="pv" style="background:${t.c[0]}">${t.c.slice(1).map(x=>`<i style="background:${x}"></i>`).join("")}</span>${t.name}</button>`).join("")}</div></div>`:""}
+        ${emojiList(c.emojis).length?`<button class="btn small ghost" style="align-self:flex-start" data-action="emojiclr">Treure’ls tots</button>`:""}</div>
+    <details class="diy" id="diy" ${S.diyOpen?"open":""}><summary>Fes-ho tu: mascota i fons</summary><div class="stack">
+      <div class="field"><span class="label">Disfressa de la mascota</span><select class="inp" data-amb="costume">${costumeOpts}</select>
+        <label class="btn small" style="align-self:flex-start">Pujar la meva pròpia mascota<input type="file" accept="image/*" hidden data-upload="mascot"></label></div>
+      <div class="field"><span class="label">Animació</span><select class="inp" data-amb="anim">${Object.entries(ANIMS).map(([k,v])=>`<option value="${k}" ${c.anim===k?"selected":""}>${v}</option>`).join("")}</select></div>
+      <div class="field"><span class="label">Missatge de benvinguda</span><input data-amb="bubble" value="${esc(c.bubble)}" maxlength="60"></div>
+      <div class="field"><span class="label">Fons</span><select class="inp" data-amb="scene">${sceneOpts}</select>
+        <label class="btn small" style="align-self:flex-start">Pujar foto de fons<input type="file" accept="image/*" hidden data-upload="bg"></label></div>
+      ${ctx==="quiz"?`<div class="field"><span class="label">Colors de les respostes</span><div class="themes">${Object.entries(THEMES).map(([k,t])=>`<button class="theme-opt" data-action="palette" data-v="${k}" aria-pressed="${c.palette===k}"><span class="pv" style="background:${t.c[0]}">${t.c.slice(1).map(x=>`<i style="background:${x}"></i>`).join("")}</span>${t.name}</button>`).join("")}</div></div>`:""}
     </div></details>
     ${ctx==="quiz"?`<div class="field"><span class="label">Música</span>
       <select class="inp" data-amb="music">${Object.entries(PRESETS).map(([k,p])=>`<option value="${k}" ${c.music===k?"selected":""}>${p.name}</option>`).join("")}
-        ${SONGS.length?`<optgroup label="Mis canciones">${SONGS.map(s=>`<option value="song:${s.id}" ${c.music==="song:"+s.id?"selected":""}>${esc(s.name)}</option>`).join("")}</optgroup>`:""}
-        ${String(c.music).startsWith("song:") && !SONGS.some(s=>"song:"+s.id===c.music)?`<option value="${esc(c.music)}" selected>Canción borrada (no sonará)</option>`:""}</select>
-      <div class="row" style="gap:8px"><button class="btn small" data-action="listen">▶ Escuchar</button><button class="btn small ghost" data-action="stopmusic">Parar</button>
-        <label class="btn small">Subir canción<input type="file" accept="audio/*,.mp3,.m4a" hidden data-upload="song"></label></div>
-      ${String(c.music).startsWith("song:") && SONGS.some(s=>"song:"+s.id===c.music)?`<div class="row" style="gap:8px"><label class="hint" for="mstart">Empezar en el segundo</label><input id="mstart" class="inp" type="number" min="0" step="1" style="width:90px" data-amb="musicStart" value="${+c.musicStart||0}">
-        <button class="btn small ghost danger" data-action="delsong" data-v="${esc(c.music.slice(5))}">Borrar canción</button></div>`:""}
-      <p class="hint">Sube un mp3 o m4a de hasta 10 MB. Tus canciones suenan en la pantalla de clase; en los móviles de los alumnos no suena nada para no hacer ruido.</p></div>`:""}`;
+        ${SONGS.length?`<optgroup label="Les meves cançons">${SONGS.map(s=>`<option value="song:${s.id}" ${c.music==="song:"+s.id?"selected":""}>${esc(s.name)}</option>`).join("")}</optgroup>`:""}
+        ${String(c.music).startsWith("song:") && !SONGS.some(s=>"song:"+s.id===c.music)?`<option value="${esc(c.music)}" selected>Cançó esborrada (no sonarà)</option>`:""}</select>
+      <div class="row" style="gap:8px"><button class="btn small" data-action="listen">▶ Escoltar</button><button class="btn small ghost" data-action="stopmusic">Parar</button>
+        <label class="btn small">Pujar cançó<input type="file" accept="audio/*,.mp3,.m4a" hidden data-upload="song"></label></div>
+      ${String(c.music).startsWith("song:") && SONGS.some(s=>"song:"+s.id===c.music)?`<div class="row" style="gap:8px"><label class="hint" for="mstart">Començar al segon</label><input id="mstart" class="inp" type="number" min="0" step="1" style="width:90px" data-amb="musicStart" value="${+c.musicStart||0}">
+        <button class="btn small ghost danger" data-action="delsong" data-v="${esc(c.music.slice(5))}">Esborrar la cançó</button></div>`:""}
+      <p class="hint">Puja un mp3 o m4a de fins a 10 MB. Les teves cançons sonen a la pantalla de classe; als dispositius dels alumnes no sona res per no fer soroll.</p></div>`:""}`;
 }
 function ambPreviewInner(c){
   const t = THEMES[c.palette] || THEMES.pizarra;
@@ -300,5 +305,5 @@ function updateAmbPreview(){
   const p = $("#amb-prev"); if(p && S.draft) p.innerHTML = ambPreviewInner(S.draft.custom);
   const e = $("#entry-prev"); if(e) e.innerHTML = entryHTML(entryCustom(), entryCardDemo());
 }
-function entryCardDemo(){ return `<h2>¡Hola!</h2><p class="muted">Escribe el código que aparece en la pantalla de clase.</p><div class="codein" style="color:var(--muted)">000000</div><span class="btn primary big" style="justify-content:center">Entrar</span>`; }
+function entryCardDemo(){ return `<h2>Hola!</h2><p class="muted">Escriu el codi que surt a la pantalla de classe.</p><div class="codein" style="color:var(--muted)">000000</div><span class="btn primary big" style="justify-content:center">Entrar</span>`; }
 
