@@ -397,3 +397,7 @@ h1,h2,h3,.brand,.qnum,.ans-in .let,.grade,.codein,.summary .v,.s-title,.bigcode,
 .podpos{align-self:center;font-family:var(--font-display);font-size:clamp(1.6rem,5vw,2.4rem);padding:8px 22px;border-radius:999px;background:var(--a3);color:var(--a-fg);animation:winPop .7s cubic-bezier(.2,1.6,.4,1) both;font-synthesis:none}
 .podpos.p2{background:var(--a2)}.podpos.p3{background:var(--a1)}
 @media (prefers-reduced-motion:reduce){.confetti{display:none}.podium .blk,.podium .p *,.pod-rest{transition:none!important;animation:none!important}.podium .p.up .crown{opacity:1;transform:rotate(-8deg)}}
+/* Repàs: barra de % de fallades */
+.rep-bar{height:8px;border-radius:999px;background:var(--surface-2);overflow:hidden;min-width:90px;margin-bottom:4px}
+.rep-bar span{display:block;height:100%;background:#e5484d;border-radius:999px}
+tr.rep-out{opacity:.55}
