@@ -956,7 +956,7 @@ function openStage(custom){
   if(!(G && G.mode==="player")) Music.play(custom.music, null, custom.musicStart);
 }
 function veil(o){ const v=$("#veil"); if(v) v.style.opacity=o; }
-function stopGame(){ if(!G) return; clearInterval(G.timer); (G.unsubs||[]).forEach(f=>{ try{ f(); }catch(e){} }); }
+function stopGame(){ if(!G) return; clearInterval(G.timer); (G.podT||[]).forEach(clearTimeout); (G.unsubs||[]).forEach(f=>{ try{ f(); }catch(e){} }); }
 function closeStage(){
   if(G && G.mode==="host" && G.phase!=="end") FB.update("games/"+G.code, {phase:"closed"}).catch(()=>{});
   stopGame(); G=null; Music.stop(); $("#stage").hidden = true; $("#stage").innerHTML=""; document.body.style.overflow = "";
@@ -1090,7 +1090,7 @@ async function hostReveal(){
     <div class="rank"><span class="s-sub">Clasificación</span>${top.map((p,i)=>`<div><span>${i+1}. ${esc(p.nick)}</span><span>${p.score}</span></div>`).join("")}</div>`);
 }
 async function hostEnd(){
-  G.phase="end"; Music.sfx("end"); veil(.6);
+  G.phase="end"; veil(.6);
   const roster = {}; (await FB.list(`games/${G.code}/roster`)).forEach(r=>roster[r.id]=r);
   const n = G.graded, ps = Object.values(G.players);
   const ops = !n ? [] : ps.map(p=>({type:"add", coll:"results", data:{owner:S.user.uid, gameCode:G.code, date:FB.now(), quizId:G.quiz.id, title:G.title, materia:G.quiz.materia, tema:G.quiz.tema, grupo:G.grupo, total:n,
@@ -1099,13 +1099,63 @@ async function hostEnd(){
   try{ await FB.batch(ops); }catch(e){ toast("No se pudieron guardar las notas: "+e.message); }
   loadRecords(["owner","==",S.user.uid]).catch(()=>{});
   const rk = [...ps].sort((a,b)=>b.score-a.score);
-  const pod = [rk[1],rk[0],rk[2]], hs=[110,150,80], cols=["var(--a2)","var(--a3)","var(--a1)"], pl=[2,1,3];
-  paint(`<div class="center">${M({size:"150px", anim:"cheer", trophy:true})}</div>
-    <h1 class="s-title">¡Fin de la partida!</h1>
-    <div class="podium">${pod.map((p,i)=>p?`<div class="p"><span class="nm">${esc(p.nick)}</span><span>${p.score} pts</span><div class="blk" style="height:${hs[i]}px;background:${cols[i]}">${pl[i]}</div></div>`:"").join("")}</div>
+  paint(`<div class="pod-show" id="podshow">
+    <div class="pod-head"><div id="podm">${M({size:"130px", anim:"drum"})}</div><h1 class="s-title" id="podtit">Qui guanyarà?</h1></div>
+    ${podiumHTML(rk)}
+    <div class="center"><button class="sbtn pod-skip" data-action="podskip">Saltar animació ⏭</button></div></div>
+    <div class="pod-rest">
     <div class="mid"><h2 style="font-family:var(--font-display)">${n?"Notas guardadas":"Solo había encuestas: no se guardan notas"}</h2><button class="s-btn" data-action="gonotas">Ir a Notas</button></div>
     <div class="s-table"><table><thead><tr><th>Jugador</th><th>Alumno/a</th><th class="num">Aciertos</th><th class="num">Puntos</th><th>Nota</th></tr></thead><tbody>
-    ${rk.map(p=>`<tr><td><b>${esc(p.nick)}</b></td><td>${esc(roster[p.uid]?.name||"")}</td><td class="num">${p.correct} / ${n}</td><td class="num">${p.score}</td><td>${n?gradeHTML(gradeOf(p.correct,n)):"—"}</td></tr>`).join("")}</tbody></table></div>`);
+    ${rk.map(p=>`<tr><td><b>${esc(p.nick)}</b></td><td>${esc(roster[p.uid]?.name||"")}</td><td class="num">${p.correct} / ${n}</td><td class="num">${p.score}</td><td>${n?gradeHTML(gradeOf(p.correct,n)):"—"}</td></tr>`).join("")}</tbody></table></div></div>`);
+  podiumShow(rk);
+}
+
+/* ---------- final podium: 3r, 2n, redoble i 1r amb confeti ---------- */
+function podiumHTML(rk){
+  const pod = [rk[1],rk[0],rk[2]], hs=[110,150,80], cols=["var(--a2)","var(--a3)","var(--a1)"], pl=[2,1,3], medal=["🥈","🥇","🥉"];
+  return `<div class="podium">${pod.map((p,i)=>p?`<div class="p" data-pl="${pl[i]}">${pl[i]===1?`<span class="crown" aria-hidden="true">👑</span>`:""}
+    <span class="nm">${medal[i]} ${esc(p.nick)}</span><span class="pts">${p.score} pts</span>
+    <div class="blk" style="--h:${hs[i]}px;background:${cols[i]}"><span class="q" aria-hidden="true">?</span><span class="n">${pl[i]}</span></div></div>`:"").join("")}</div>`;
+}
+function podiumShow(rk){
+  const box = $("#podshow"); if(!box) return;
+  const T = G.podT = [], at = (ms, f)=>T.push(setTimeout(()=>{ if(G && G.phase==="end" && document.contains(box)) f(); }, ms));
+  const reduce = matchMedia("(prefers-reduced-motion: reduce)").matches;
+  const show = pl=>{ const el = box.querySelector(`.p[data-pl="${pl}"]`); if(el){ el.classList.add("up"); Music.sfx("step"+pl); } };
+  Music.stop();
+  // Sense jugadors o amb «menys moviment» activat: directament al final
+  if(!rk.length || reduce){ podiumFinish(rk, true); return; }
+  let t = 700;
+  if(rk[2]){ at(t, ()=>show(3)); t += 1500; }
+  if(rk[1]){ at(t, ()=>show(2)); t += 1400; }
+  at(t, ()=>{ box.classList.add("drumroll"); Music.sfx("drum"); });
+  at(t + 2300, ()=>podiumFinish(rk));
+}
+function podiumFinish(rk, quiet){
+  const box = $("#podshow"); if(!box || box.classList.contains("done")) return;
+  (G.podT||[]).forEach(clearTimeout); G.podT = [];
+  box.classList.remove("drumroll"); box.classList.add("done");
+  box.querySelectorAll(".p").forEach(el=>el.classList.add("up"));
+  const m = $("#podm"); if(m) m.innerHTML = M({size:"150px", anim:"cheer", trophy:true});
+  const tit = $("#podtit"); if(tit) tit.innerHTML = rk[0] ? `Guanya <span class="win">${esc(rk[0].nick)}</span>!` : "Fi de la partida!";
+  if(!rk[0]) return;
+  if(!quiet) Music.sfx("fanfare");
+  confetti(quiet ? 60 : 160);
+  // La música del joc torna quan acaba la fanfàrria
+  G.podT.push(setTimeout(()=>{ if(G && G.phase==="end" && !Music.muted && G.mode!=="player") Music.play(G.custom.music, null, G.custom.musicStart); }, 3200));
+}
+/* Pluja de confeti sobre l'escenari; s'esborra sola */
+function confetti(n){
+  const st = $("#stage"); if(!st || st.hidden) return;
+  const cols = ["#ff3ea5","#21d8de","#f9c80e","#8a6bff","#ff5a36","#9be15d","#ffffff"];
+  const layer = document.createElement("div"); layer.className = "confetti"; layer.setAttribute("aria-hidden","true");
+  let h = "";
+  for(let i=0;i<n;i++){
+    const w = 6 + Math.random()*8, round = Math.random()<.3;
+    h += `<i style="left:${Math.random()*100}%;width:${w}px;height:${round?w:w*1.7}px;background:${cols[i%cols.length]};${round?"border-radius:50%;":""}--dx:${(Math.random()*2-1)*120}px;--r:${(Math.random()<.5?-1:1)*(360+Math.random()*720)}deg;animation-duration:${2.6+Math.random()*2.6}s;animation-delay:${Math.random()*(n>100?1.6:.6)}s"></i>`;
+  }
+  layer.innerHTML = h; st.appendChild(layer);
+  setTimeout(()=>layer.remove(), 7500);
 }
 
 /* ---------- player (student device) ---------- */
@@ -1122,7 +1172,7 @@ function playerOpen(code, nick){
   G.unsubs.push(FB.watchDoc(`games/${code}/players/${S.user.uid}`, d=>{
     if(!d){ if(G.phase!=="end"){ stopGame(); G.phase="kicked"; paint(`<div class="joinbox"><h2 class="s-title">Has salido de la partida</h2><p>Si ha sido un error, vuelve a entrar con el código.</p></div>`); } return; }
     G.me = d; }));
-  G.unsubs.push(FB.watchColl(`games/${code}/players`, null, docs=>{ G.count = docs.length; if(G.phase==="lobby") paintPlayerLobby(docs.length); }));
+  G.unsubs.push(FB.watchColl(`games/${code}/players`, null, docs=>{ G.count = docs.length; G.board = docs; if(G.phase==="lobby") paintPlayerLobby(docs.length); }));
   G.unsubs.push(FB.watchDoc("games/"+code, d=>{ if(d) playerState(d); }));
 }
 function paintPlayerLobby(n){
@@ -1225,11 +1275,14 @@ function playerEnd(){
   stopGame(); Music.sfx("end"); veil(.35);
   setTimeout(()=>{ const n = G.graded, c = G.me.correct||0, g = gradeOf(c,n);
     if(!n){ paint(`<div class="center">${M({size:"150px", anim:"cheer"})}</div><h1 class="s-title">¡Gracias por participar!</h1><div class="center"><button class="s-btn" data-action="closestage">Salir</button></div>`); return; }
-    paint(`<div class="center">${M({size:"150px", anim:g>=2?"cheer":"sad", mood:g>=2?"":"sad", trophy:g===4})}</div>
+    const me = G.me.score||0, pos = 1 + (G.board||[]).filter(p=>p.id!==S.user.uid && (p.score||0) > me).length, top = me>0 && pos<=3;
+    paint(`<div class="center">${M({size:"150px", anim:g>=2||top?"cheer":"sad", mood:g>=2||top?"":"sad", trophy:g===4||(top && pos===1)})}</div>
+    ${top?`<div class="podpos p${pos}">${["🥇","🥈","🥉"][pos-1]} Has quedat ${["1r","2n","3r"][pos-1]}!</div>`:""}
     <h1 class="s-title">${g>=2?"¡Bien hecho!":"¡A repasar un poco!"}</h1>
     <div class="joinbox"><div class="bigcode" style="font-size:4rem;letter-spacing:0">${c} / ${n}</div><p>aciertos · ${G.me.score||0} puntos</p>
       <div style="font-size:1.3rem">${gradeHTML(g)}</div><p class="s-sub">${GRADE_NAME[g]}</p></div>
-    <div class="center"><button class="s-btn" data-action="gomisnotas">Ver mis notas</button></div>`); }, 800);
+    <div class="center"><button class="s-btn" data-action="gomisnotas">Ver mis notas</button></div>`);
+    if(top || g>=2) confetti(top ? 120 : 50); }, 800);
 }
 
 /* ---------- local preview for the teacher (nothing is saved) ---------- */
@@ -1392,6 +1445,7 @@ document.addEventListener("click", e=>{
     case "copylink": copyText(gameLink(G.code), "Enlace copiado. Pégalo en Google Classroom"); break;
     case "kick": { const u=b.dataset.uid; run(FB.batch([{type:"delete", path:`games/${G.code}/players/${u}`},{type:"delete", path:`games/${G.code}/roster/${u}`}]), "Jugador expulsado"); break; }
     case "closestage": closeStage(); break;
+    case "podskip": podiumFinish(Object.values(G.players).sort((a,b)=>b.score-a.score)); break;
     case "mute": Music.muted=!Music.muted; if(Music.muted) Music.stop(); else if(G.mode!=="player") Music.play(G.custom.music, null, G.custom.musicStart); b.textContent = Music.muted?"🔇 Sin sonido":"🔊 Sonido"; break;
     case "hoststart": run(hostNext()); break;
     case "hostskip": run(hostReveal()); break;
