@@ -959,7 +959,7 @@ function veil(o){ const v=$("#veil"); if(v) v.style.opacity=o; }
 function stopGame(){ if(!G) return; clearInterval(G.timer); (G.podT||[]).forEach(clearTimeout); (G.unsubs||[]).forEach(f=>{ try{ f(); }catch(e){} }); }
 function closeStage(){
   if(G && G.mode==="host" && G.phase!=="end") FB.update("games/"+G.code, {phase:"closed"}).catch(()=>{});
-  stopGame(); G=null; Music.stop(); $("#stage").hidden = true; $("#stage").innerHTML=""; document.body.style.overflow = "";
+  stopGame(); G=null; Music.stop(); $("#stage").hidden = true; $("#stage").innerHTML=""; document.body.style.overflow = ""; fsExit();
   if(location.hash.startsWith("#partida-")) history.replaceState(null, "", location.pathname);
   render();
 }
@@ -970,9 +970,23 @@ function stageBar(){
     ${G.qi>=0 && G.phase!=="end"?`<span class="pill">${G.qi+1} / ${G.total}</span>`:""}
     <span class="spacer" style="flex:1"></span>
     <button class="sbtn" data-action="mute">${Music.muted?"🔇 Sense so":"🔊 So"}</button>
+    ${fsOK()?`<button class="sbtn" data-action="fullscreen" id="fsbtn">${fsLabel()}</button>`:""}
     <button class="sbtn" data-action="closestage">Sortir</button>
   </div>`;
 }
+/* Pantalla completa: a l'ordinador i als Chromebooks funciona sempre; a l'iPad, amb iPadOS 12 o posterior (a l'iPhone no existeix i el botó no surt). */
+const fsEl = () => document.fullscreenElement || document.webkitFullscreenElement;
+const fsOK = () => !!(document.fullscreenEnabled || document.webkitFullscreenEnabled);
+const fsLabel = () => fsEl() ? "↙ Surt de pantalla completa" : "⛶ Pantalla completa";
+function fsToggle(){
+  const d=document, el=d.documentElement;
+  try{
+    if(fsEl()){ const p=(d.exitFullscreen||d.webkitExitFullscreen).call(d); if(p&&p.catch) p.catch(()=>{}); return; }
+    const p=(el.requestFullscreen||el.webkitRequestFullscreen).call(el); if(p&&p.catch) p.catch(()=>toast("Aquest dispositiu no permet la pantalla completa"));
+  }catch(e){ toast("Aquest dispositiu no permet la pantalla completa"); }
+}
+function fsExit(){ if(fsEl()) fsToggle(); }
+["fullscreenchange","webkitfullscreenchange"].forEach(ev=>document.addEventListener(ev, ()=>{ const b=$("#fsbtn"); if(b) b.textContent=fsLabel(); }));
 function paint(inner){ $("#sct").innerHTML = stageBar() + `<div class="s-main">${inner}</div>`; }
 const M = (o) => mascotHTML(G.custom, o);
 /* Durante las preguntes: la piña del moonwalk y la Superpiña se turnan (si el quiz usa una mascota propia, se mantiene). */
@@ -1445,6 +1459,7 @@ document.addEventListener("click", e=>{
     case "copylink": copyText(gameLink(G.code), "Enllaç copiat. Enganxa’l a Google Classroom"); break;
     case "kick": { const u=b.dataset.uid; run(FB.batch([{type:"delete", path:`games/${G.code}/players/${u}`},{type:"delete", path:`games/${G.code}/roster/${u}`}]), "Jugador expulsat"); break; }
     case "closestage": closeStage(); break;
+    case "fullscreen": fsToggle(); break;
     case "podskip": podiumFinish(Object.values(G.players).sort((a,b)=>b.score-a.score)); break;
     case "mute": Music.muted=!Music.muted; if(Music.muted) Music.stop(); else if(G.mode!=="player") Music.play(G.custom.music, null, G.custom.musicStart); b.textContent = Music.muted?"🔇 Sense so":"🔊 So"; break;
     case "hoststart": run(hostNext()); break;
