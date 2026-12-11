@@ -61,13 +61,18 @@ service cloud.firestore {
       match /players/{uid} {
         allow read: if student();
         allow create: if student() && request.auth.uid == uid
-          && game(code).phase == 'lobby'
+          && (game(code).phase == 'lobby' || (game(code).mode == 'exam' && game(code).phase == 'exam'))
           && request.resource.data.keys().hasOnly(['nick', 'score', 'correct'])
           && request.resource.data.score == 0 && request.resource.data.correct == 0
           && request.resource.data.nick is string
           && request.resource.data.nick.size() >= 3 && request.resource.data.nick.size() <= 16
           && request.resource.data.nick.matches('^[A-Za-z0-9À-ÿ ._-]+$');
         allow update, delete: if teacher() && game(code).owner == request.auth.uid;
+        // Mode examen: l'alumne només pot apuntar quantes vegades ha sortit de la pantalla completa
+        allow update: if student() && request.auth.uid == uid
+          && game(code).mode == 'exam'
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['fsOut'])
+          && request.resource.data.fsOut is int;
       }
       // Quién es cada jugador (nombre real y correo): solo lo ve el profesor
       match /roster/{uid} {
@@ -85,8 +90,11 @@ service cloud.firestore {
           && request.resource.data.at == request.time
           && request.resource.data.choice is int
           && exists(/databases/$(database)/documents/games/$(code)/players/$(request.auth.uid))
-          && game(code).phase == 'question'
-          && game(code).qi == request.resource.data.qi;
+          && ((game(code).phase == 'question' && game(code).qi == request.resource.data.qi)
+              // Mode examen: cada alumne va al seu ritme, una resposta per pregunta
+              || (game(code).mode == 'exam' && game(code).phase == 'exam'
+                  && request.resource.data.qi is int
+                  && request.resource.data.qi >= 0 && request.resource.data.qi < game(code).total));
       }
     }
 
