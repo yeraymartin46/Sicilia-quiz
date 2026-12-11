@@ -71,7 +71,7 @@ let FB = null;              // Firebase helpers (from fb.js)
 let quizzes = [];           // teacher's quizzes
 let records = [];           // grouped results
 const S = { qview:(()=>{ try{ return localStorage.getItem("qview")||"materia"; }catch(e){ return "materia"; } })(), view:"", draft:null, user:null, isTeacher:false, role:"alu", notasTab:"grupo", filt:{materia:"",tema:"",grupo:""}, importText:null, joinErr:"", bandsN:10, loading:true, prefill:"", game:null, ask:{tema:"",materia:"",curso:"",n:"10",lang:"castellano",extra:"",types:["quiz","tf","multi","match","order","type"]} };
-const PROF_TABS = [["quizzes","Mis quizzes"],["importar","Crear con IA / importar"],["notas","Notas"],["grupos","Grupos"],["entrada","Pantalla de entrada"],["ajustes","Escala de notas"]];
+const PROF_TABS = [["quizzes","Mis quizzes"],["importar","Crear con IA / importar"],["notas","Notas"],["repas","Repàs"],["grupos","Grupos"],["entrada","Pantalla de entrada"],["ajustes","Escala de notas"]];
 const ALU_TABS = [["entrar","Entrar en partida"],["misnotas","Mis notas"]];
 const ts = v => v && v.toDate ? v.toDate().toISOString() : (typeof v === "string" ? v : new Date().toISOString());
 
@@ -150,7 +150,7 @@ async function loadRecords(cond){
   const by = {};
   rows.forEach(r=>{ const k = r.gameCode + "|" + ts(r.date).slice(0,16);
     const rec = (by[k] ||= {id:k, gameCode:r.gameCode, date:ts(r.date), quizId:r.quizId, title:r.title, materia:r.materia, tema:r.tema, grupo:r.grupo||"Sin grupo", total:r.total, results:[], ids:[]});
-    rec.ids.push(r.id); rec.results.push({name:r.name, nick:r.nick, email:r.email, correct:r.correct, points:r.points}); });
+    rec.ids.push(r.id); rec.results.push({name:r.name, nick:r.nick, email:r.email, correct:r.correct, points:r.points, ok:r.ok, wrong:r.wrong, wrongTxt:r.wrongTxt}); });
   records = Object.values(by);
 }
 async function saveQuiz(q){
@@ -174,7 +174,7 @@ function render(){
   const active = S.view==="editor" ? "quizzes" : S.view;
   tabsEl.innerHTML = tabs.map(([k,l])=>`<button data-action="tab" data-v="${k}" aria-current="${active===k}">${l}</button>`).join("")
     + `<span class="spacer"></span><button data-action="logout" class="btn ghost small" style="border-bottom:0">${esc(S.user.email)} · Salir</button>`;
-  const v = { grupos:viewGrupos, entrada:viewEntrada, quizzes:viewQuizzes, editor:viewEditor, importar:viewImport, notas:viewNotas, ajustes:viewAjustes, entrar:viewEntrar, misnotas:viewMisNotas }[S.view] || (S.role==="prof"?viewQuizzes:viewEntrar);
+  const v = { grupos:viewGrupos, entrada:viewEntrada, quizzes:viewQuizzes, editor:viewEditor, importar:viewImport, notas:viewNotas, repas:viewRepas, ajustes:viewAjustes, entrar:viewEntrar, misnotas:viewMisNotas }[S.view] || (S.role==="prof"?viewQuizzes:viewEntrar);
   app.innerHTML = v();
   if(S.view==="importar") updateImportPreview();
   if(S.view==="entrar" && !G) focusIfMouse(S.pendingGame ? "#nick" : "#code");
@@ -907,6 +907,7 @@ function viewMisNotas(){
       <div class="tbl"><table><thead><tr><th>Fecha</th><th>Tema</th><th>Quiz</th><th class="num">Aciertos</th><th>Nota</th></tr></thead><tbody>
       ${list.map(r=>{ const x=r.results.find(y=>y.email===S.user.email); return `<tr><td>${fmtDate(r.date)}</td><td>${esc(r.tema)}</td><td>${esc(r.title)}</td><td class="num">${x.correct} / ${r.total}</td><td>${gradeHTML(gradeOf(x.correct,r.total))}</td></tr>`; }).join("")}
       </tbody></table></div>`; }).join("")}
+    ${misRepasHTML(mine)}
   </div>`;
 }
 function viewEntrada(){
@@ -987,8 +988,8 @@ async function hostStart(quiz){
   await FB.set("games/"+code, {owner:S.user.uid, quizId:quiz.id, title:quiz.title, materia:quiz.materia, tema:quiz.tema, grupo, custom:quiz.custom,
     total:quiz.questions.length, graded, questions:play.pub, phase:"lobby", qi:-1, reveal:null, createdAt:FB.now()});
   await FB.set(`games/${code}/secret/key`, {keys:play.keys});
-  settings.entrySrc = quiz.id; save();
-  G = {mode:"host", code, quiz, pub:play.pub, keys:play.keys, title:quiz.title, total:quiz.questions.length, graded, custom:quiz.custom, grupo, players:{}, qi:-1, phase:"lobby", unsubs:[]};
+  if(!quiz.repas){ settings.entrySrc = quiz.id; save(); }
+  G = {mode:"host", code, quiz, pub:play.pub, keys:play.keys, title:quiz.title, total:quiz.questions.length, graded, custom:quiz.custom, grupo, players:{}, qi:-1, phase:"lobby", unsubs:[], log:{}};
   openStage(quiz.custom); veil(.4); paintLobby();
   G.unsubs.push(FB.watchColl(`games/${code}/players`, null, docs=>{
     docs.forEach(d=>{ if(!G.players[d.id]) G.players[d.id] = {uid:d.id, nick:d.nick, score:0, correct:0}; });
@@ -1074,7 +1075,8 @@ async function hostReveal(){
     if(t==="multi"){ for(let j=0;j<4;j++) if(c>0 && (c & (1<<j))) counts[j]++; }
     else if(c>=0 && c<4) counts[c]++;
     if(t==="type"){ const k = normText(a.text); if(k) (typed[k] ||= {t:String(a.text).slice(0,60), n:0, ok:isRight(t,key,a)}).n++; }
-    if(isRight(t, key, a)){ const ms = start && a.at && a.at.toMillis ? a.at.toMillis()-start : q.time*500; if(ms <= q.time*1000+2000){ nRight++; p.correct++; p.score += pts(ms, q.time); } } });
+    if(isRight(t, key, a)){ const ms = start && a.at && a.at.toMillis ? a.at.toMillis()-start : q.time*500; if(ms <= q.time*1000+2000){ nRight++; p.correct++; p.score += pts(ms, q.time); a._ok = true; } } });
+  logQuestion(q, uid=>!!(G.answers[uid] && G.answers[uid]._ok)); // repàs: who got this question right or wrong
   const reveal = {qi:G.qi, type:t, ...key, counts, nRight, nAns, top: t==="type" ? Object.values(typed).sort((a,b)=>b.n-a.n).slice(0,5) : null};
   Object.values(G.players).forEach(p=>ops.push({type:"update", path:`games/${G.code}/players/${p.uid}`, data:{score:p.score, correct:p.correct}}));
   ops.push({type:"update", path:"games/"+G.code, data:{phase:"reveal", reveal}});
@@ -1094,7 +1096,7 @@ async function hostEnd(){
   const roster = {}; (await FB.list(`games/${G.code}/roster`)).forEach(r=>roster[r.id]=r);
   const n = G.graded, ps = Object.values(G.players);
   const ops = !n ? [] : ps.map(p=>({type:"add", coll:"results", data:{owner:S.user.uid, gameCode:G.code, date:FB.now(), quizId:G.quiz.id, title:G.title, materia:G.quiz.materia, tema:G.quiz.tema, grupo:G.grupo, total:n,
-    email:roster[p.uid]?.email||"", name:roster[p.uid]?.name||p.nick, nick:p.nick, correct:p.correct, points:p.score}}));
+    email:roster[p.uid]?.email||"", name:roster[p.uid]?.name||p.nick, nick:p.nick, correct:p.correct, points:p.score, ...logOf(p.uid), ...(G.quiz.repas?{repas:true}:{})}}));
   ops.push({type:"update", path:"games/"+G.code, data:{phase:"end"}});
   try{ await FB.batch(ops); }catch(e){ toast("No se pudieron guardar las notas: "+e.message); }
   loadRecords(["owner","==",S.user.uid]).catch(()=>{});
@@ -1270,7 +1272,7 @@ document.addEventListener("click", e=>{
   switch(a){
     case "role": setRole(b.dataset.v); break;
     case "tab": S.view = b.dataset.v; S.draft=null; Music.stop(); render(); window.scrollTo(0,0);
-      if(S.view==="notas" || S.view==="grupos") run(loadRecords(["owner","==",S.user.uid]).then(render));
+      if(S.view==="notas" || S.view==="grupos" || S.view==="repas") run(loadRecords(["owner","==",S.user.uid]).then(render));
       if(S.view==="misnotas") run(loadRecords(["email","==",S.user.email]).then(render));
       break;
     case "new": S.draft = {id:genId(), title:"", materia:"", tema:"", curso:"1º ESO", custom:packCustom("pizarra"), questions:[newQuestion()], _isNew:true}; S.view="editor"; render(); break;

@@ -356,3 +356,7 @@ ul.fmt{margin:0;padding-left:18px;display:flex;flex-direction:column;gap:5px;fon
 
 /* Fuente «Periódico»: Alfa Slab One solo tiene un grosor; no inventar negritas en títulos */
 h1,h2,h3,.brand,.qnum,.ans-in .let,.grade,.codein,.summary .v,.s-title,.bigcode,.s-btn,.timer,.answer .lt,.answer .cnt,.podium .blk,.fb .big,.bubble,.mn,.g-name,.code{font-synthesis:none}
+/* Repàs: barra de % de fallades */
+.rep-bar{height:8px;border-radius:999px;background:var(--surface-2);overflow:hidden;min-width:90px;margin-bottom:4px}
+.rep-bar span{display:block;height:100%;background:#e5484d;border-radius:999px}
+tr.rep-out{opacity:.55}
