@@ -15,12 +15,12 @@ function qSig(q){
 }
 // Called by hostReveal after each question: notes who got it right
 function logQuestion(q, isOk){
-  if(!G || !G.log || !isGraded(q)) return;
+  if(!G || !G.log || G.exam || !isGraded(q)) return; // exam games do not feed the review
   const k = qSig(q), txt = String(q.text||"").slice(0,160);
   Object.keys(G.players).forEach(id=>{ const l = (G.log[id] ||= {ok:[], wrong:[], wrongTxt:[]});
     if(isOk(id)) l.ok.push(k); else { l.wrong.push(k); l.wrongTxt.push(txt); } });
 }
-const logOf = id => { const l = G && G.log && G.log[id]; return l ? {ok:l.ok, wrong:l.wrong, wrongTxt:l.wrongTxt} : {ok:[], wrong:[], wrongTxt:[]}; };
+const logOf = id => { if(G && G.exam) return {}; const l = G && G.log && G.log[id]; return l ? {ok:l.ok, wrong:l.wrong, wrongTxt:l.wrongTxt} : {ok:[], wrong:[], wrongTxt:[]}; };
 
 /* ---------- professorat: pestanya «Repàs» ---------- */
 S.rep = {grupo:"", materia:"", quiz:"", n:10};
@@ -34,7 +34,7 @@ function questionIndex(){
 function failStats(){
   const idx = questionIndex(), st = {};
   let tracked = 0;
-  records.filter(r=>!S.rep.grupo || r.grupo===S.rep.grupo).forEach(r=>r.results.forEach(x=>{
+  records.filter(r=>!r.exam && (!S.rep.grupo || r.grupo===S.rep.grupo)).forEach(r=>r.results.forEach(x=>{
     if(!Array.isArray(x.wrong)) return; tracked++;
     (x.ok||[]).forEach(k=>{ if(idx[k]) (st[k] ||= {k, ...idx[k], ok:0, bad:0, who:new Set()}).ok++; });
     x.wrong.forEach(k=>{ if(idx[k]){ const s=(st[k] ||= {k, ...idx[k], ok:0, bad:0, who:new Set()}); s.bad++; s.who.add(x.name||x.email); } });
@@ -68,7 +68,7 @@ function viewRepas(){
         <td><div class="rep-bar" title="${esc([...s.who].sort().join(", "))}"><span style="width:${Math.round(s.pct*100)}%"></span></div><span style="font-size:.85rem"><b>${Math.round(s.pct*100)} %</b> · ${s.bad} de ${s.n}</span></td></tr>`).join("")}
       </tbody></table></div>`; }).join("");
   return `<div class="stack">
-    <div><h1>Repàs</h1><p class="muted">Les preguntes que més falla l'alumnat, de més a menys fallada. Amb un botó en fas un quiz de repàs amb les primeres de la llista i el llances com una partida normal (les notes es guarden amb el tema «Repàs»). Passa el dit o el ratolí per sobre de la barra per veure qui l'ha fallada.</p></div>
+    <div><h1>Repàs</h1><p class="muted">Les preguntes que més falla l'alumnat, de més a menys fallada (no hi compten els exàmens). Amb un botó en fas un quiz de repàs amb les primeres de la llista i el llances com una partida normal (les notes es guarden amb el tema «Repàs»). Passa el dit o el ratolí per sobre de la barra per veure qui l'ha fallada.</p></div>
     <div class="row">
       ${sel("grupo", grupos.map(g=>[g,g]), "Tots els grups")}
       ${sel("materia", materias.map(m=>[m,m]), "Totes les matèries")}
@@ -108,7 +108,7 @@ document.addEventListener("change", e=>{
 /* ---------- alumnat: «Preguntes per repassar» a Les meves notes ---------- */
 function misRepasHTML(mine){
   const me = S.user.email, pend = {};
-  [...mine].sort((a,b)=>a.date.localeCompare(b.date)).forEach(r=>{ const x = r.results.find(y=>y.email===me); if(!x || !Array.isArray(x.wrong)) return;
+  [...mine].filter(r=>!r.exam).sort((a,b)=>a.date.localeCompare(b.date)).forEach(r=>{ const x = r.results.find(y=>y.email===me); if(!x || !Array.isArray(x.wrong)) return;
     (x.ok||[]).forEach(k=>{ delete pend[k]; }); // answered right later: no longer pending
     x.wrong.forEach((k,i)=>{ const p = (pend[k] ||= {text:(x.wrongTxt||[])[i]||"", materia:matName(r.materia), tema:r.tema, n:0}); p.n++; }); });
   const items = Object.values(pend).filter(p=>p.text);
