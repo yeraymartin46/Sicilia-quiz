@@ -971,7 +971,7 @@ function stageBar(){
     ${G.exam ? "" : G.qi>=0 && G.phase!=="end"?`<span class="pill">${G.qi+1} / ${G.total}</span>`:""}
     <span class="spacer" style="flex:1"></span>
     <button class="sbtn" data-action="mute">${Music.muted?"🔇 Sin sonido":"🔊 Sonido"}</button>
-    ${fsOK()?`<button class="sbtn" data-action="fullscreen" id="fsbtn">${fsLabel()}</button>`:""}
+    ${fsOK() && !(G.mode==="player" && G.exam)?`<button class="sbtn" data-action="fullscreen" id="fsbtn">${fsLabel()}</button>`:""}
     <button class="sbtn" data-action="closestage">Salir</button>
   </div>`;
 }
@@ -987,7 +987,7 @@ function fsToggle(){
   }catch(e){ toast("Aquest dispositiu no permet la pantalla completa"); }
 }
 function fsExit(){ if(fsEl()) fsToggle(); }
-["fullscreenchange","webkitfullscreenchange"].forEach(ev=>document.addEventListener(ev, ()=>{ const b=$("#fsbtn"); if(b) b.textContent=fsLabel(); }));
+["fullscreenchange","webkitfullscreenchange"].forEach(ev=>document.addEventListener(ev, ()=>{ const b=$("#fsbtn"); if(b) b.textContent=fsLabel(); examFsChange(); }));
 function paint(inner){ $("#sct").innerHTML = stageBar() + `<div class="s-main">${inner}</div>`; }
 const M = (o) => mascotHTML(G.custom, o);
 /* Durante las preguntas: la piña del moonwalk y la Superpiña se turnan (si el quiz usa una mascota propia, se mantiene). */
@@ -1006,7 +1006,7 @@ async function hostStart(quiz, exam=false){
   G = {mode:"host", exam, code, quiz, pub:play.pub, keys:play.keys, title:quiz.title, total:quiz.questions.length, graded, custom:quiz.custom, grupo, players:{}, qi:-1, phase:"lobby", unsubs:[]};
   openStage(quiz.custom); veil(.4); paintLobby();
   G.unsubs.push(FB.watchColl(`games/${code}/players`, null, docs=>{
-    docs.forEach(d=>{ if(!G.players[d.id]) G.players[d.id] = {uid:d.id, nick:d.nick, score:0, correct:0}; });
+    docs.forEach(d=>{ if(!G.players[d.id]) G.players[d.id] = {uid:d.id, nick:d.nick, score:0, correct:0}; G.players[d.id].fsOut = d.fsOut||0; });
     Object.keys(G.players).forEach(id=>{ if(!docs.some(d=>d.id===id)) delete G.players[id]; });
     if(G.phase==="lobby"){ Music.sfx("join"); updateLobby(); }
     else if(G.phase==="exam") updateExamHost();
@@ -1110,7 +1110,7 @@ async function hostEnd(){
   G.phase="end"; Music.sfx("end"); veil(.6);
   const roster = {}; (await FB.list(`games/${G.code}/roster`)).forEach(r=>roster[r.id]=r);
   const n = G.graded, ps = Object.values(G.players);
-  const ops = !n ? [] : ps.map(p=>({type:"add", coll:"results", data:{owner:S.user.uid, gameCode:G.code, date:FB.now(), quizId:G.quiz.id, title:G.title, materia:G.quiz.materia, tema:G.quiz.tema, grupo:G.grupo, total:n, ...(G.exam?{exam:true}:{}),
+  const ops = !n ? [] : ps.map(p=>({type:"add", coll:"results", data:{owner:S.user.uid, gameCode:G.code, date:FB.now(), quizId:G.quiz.id, title:G.title, materia:G.quiz.materia, tema:G.quiz.tema, grupo:G.grupo, total:n, ...(G.exam?{exam:true, fsOut:p.fsOut||0}:{}),
     email:roster[p.uid]?.email||"", name:roster[p.uid]?.name||p.nick, nick:p.nick, correct:p.correct, points:p.score}}));
   ops.push({type:"update", path:"games/"+G.code, data:{phase:"end"}});
   try{ await FB.batch(ops); }catch(e){ toast("No se pudieron guardar las notas: "+e.message); }
@@ -1119,8 +1119,9 @@ async function hostEnd(){
   if(G.exam){ paint(`<div class="center">${M({size:"150px", anim:"cheer"})}</div>
     <h1 class="s-title">Examen acabat</h1>
     <div class="mid"><h2 style="font-family:var(--font-display)">Notes desades</h2><button class="s-btn" data-action="gonotas">Ir a Notas</button></div>
-    <div class="s-table"><table><thead><tr><th>Jugador</th><th>Alumne/a</th><th class="num">Encerts</th><th>Nota</th></tr></thead><tbody>
-    ${rk.map(p=>`<tr><td><b>${esc(p.nick)}</b></td><td>${esc(roster[p.uid]?.name||"")}</td><td class="num">${p.correct} / ${n}</td><td>${n?gradeHTML(gradeOf(p.correct,n)):"—"}</td></tr>`).join("")}</tbody></table></div>`); return; }
+    <div class="s-table"><table><thead><tr><th>Jugador</th><th>Alumne/a</th><th class="num">Sortides</th><th class="num">Encerts</th><th>Nota</th></tr></thead><tbody>
+    ${rk.map(p=>`<tr><td><b>${esc(p.nick)}</b></td><td>${esc(roster[p.uid]?.name||"")}</td><td class="num">${p.fsOut?`⚠️ ${p.fsOut}`:"0"}</td><td class="num">${p.correct} / ${n}</td><td>${n?gradeHTML(gradeOf(p.correct,n)):"—"}</td></tr>`).join("")}</tbody></table></div>
+    <p class="s-sub center" style="font-size:.85rem">«Sortides»: quantes vegades cada alumne ha sortit de la pantalla completa o de l'examen.</p>`); return; }
   const pod = [rk[1],rk[0],rk[2]], hs=[110,150,80], cols=["var(--a2)","var(--a3)","var(--a1)"], pl=[2,1,3];
   paint(`<div class="center">${M({size:"150px", anim:"cheer", trophy:true})}</div>
     <h1 class="s-title">¡Fin de la partida!</h1>
@@ -1154,7 +1155,7 @@ function updateExamHost(){
   const box=$("#exlist"); if(!box || G.phase!=="exam") return;
   const rows = examProgress().sort((a,b)=>a.p.nick.localeCompare(b.p.nick)), done = rows.filter(r=>r.n>=G.total).length;
   $("#exdone").textContent = `${done} / ${rows.length}`;
-  box.innerHTML = rows.length ? rows.map(r=>`<div><span>${r.n>=G.total?"✅ ":""}${esc(r.p.nick)}</span><span>${r.n} / ${G.total}</span></div>`).join("") : `<div><span>Encara no hi ha ningú</span><span></span></div>`;
+  box.innerHTML = rows.length ? rows.map(r=>`<div><span>${r.n>=G.total?"✅ ":""}${esc(r.p.nick)}${r.p.fsOut?` <span title="Vegades que ha sortit de l'examen">⚠️ ha sortit ${r.p.fsOut} ${r.p.fsOut===1?"cop":"cops"}</span>`:""}</span><span>${r.n} / ${G.total}</span></div>`).join("") : `<div><span>Encara no hi ha ningú</span><span></span></div>`;
 }
 async function examHostEnd(b){
   if(G.phase!=="exam") return;
@@ -1198,6 +1199,7 @@ function examNext(){
   if(k<0){ G.exq=null; return paintExamDone(); }
   G.pos = k; G.qi = G.order[k];
   const v = examView(G.questions[G.qi], seedOf(G.code+"|"+S.user.uid+"|"+G.qi)); G.exq = v.q; G.exmap = v; G.sending = false;
+  if(examNeedsFs()) return paintFsGate();
   const q = G.exq; resetSel(q); veil(.82);
   paint(`<div class="mid">${MQ({size:"80px"})}<span class="pill" style="background:var(--s-panel);border:1px solid var(--s-line);padding:6px 12px;border-radius:999px;font-weight:700">Pregunta ${k+1} de ${G.total}</span></div>
     <div class="center">${typePill(q)}</div>
@@ -1207,6 +1209,26 @@ function examNext(){
     <p class="s-sub center" style="font-size:.85rem">Quan envies una resposta ja no la podràs canviar.</p>`);
   if(qType(q)==="type") focusIfMouse("#typein");
 }
+/* Pantalla completa obligatòria a l'examen (on el dispositiu la permet: Chromebooks i ordinadors; a l'iPhone no existeix).
+   Cada vegada que un alumne en surt, o canvia de pestanya o d'aplicació, es compta i el professor/a ho veu. */
+const examActive = () => G && G.mode==="player" && G.exam && G.phase==="exam" && G.exq;
+const examNeedsFs = () => fsOK() && !fsEl();
+function paintFsGate(){
+  paint(`<div class="joinbox">${M({size:"120px", anim:"float"})}<h2 class="s-title" style="font-size:1.6rem">📝 Posa la pantalla completa</h2>
+    <p class="s-sub">L'examen només es pot fer a pantalla completa. Si en surts, el teu professor/a ho veurà.</p>
+    <button class="s-btn" data-action="fullscreen" style="align-self:center">⛶ Pantalla completa</button></div>`);
+}
+function examLeft(){
+  if(!examActive()) return;
+  G.fsOut = (G.fsOut ?? G.me.fsOut ?? 0) + 1;
+  FB.update(`games/${G.code}/players/${S.user.uid}`, {fsOut:G.fsOut}).catch(e=>console.warn(e));
+}
+function examFsChange(){
+  if(!examActive()) return;
+  if(fsEl()){ if(!$("#ansbox")) examNext(); }
+  else { examLeft(); paintFsGate(); }
+}
+document.addEventListener("visibilitychange", ()=>{ if(document.hidden && examActive() && !examNeedsFs()) examLeft(); });
 function paintExamDone(){
   paint(`<div class="joinbox">${M({size:"130px", anim:"cheer"})}<h2 class="s-title" style="font-size:1.6rem">Examen entregat!</h2><p class="s-sub">Has respost totes les preguntes. Quan el teu professor/a acabi l'examen, veuràs la teva nota aquí.</p></div>`);
 }

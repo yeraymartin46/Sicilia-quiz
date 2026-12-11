@@ -68,6 +68,11 @@ service cloud.firestore {
           && request.resource.data.nick.size() >= 3 && request.resource.data.nick.size() <= 16
           && request.resource.data.nick.matches('^[A-Za-z0-9À-ÿ ._-]+$');
         allow update, delete: if teacher() && game(code).owner == request.auth.uid;
+        // Mode examen: l'alumne només pot apuntar quantes vegades ha sortit de la pantalla completa
+        allow update: if student() && request.auth.uid == uid
+          && game(code).mode == 'exam'
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['fsOut'])
+          && request.resource.data.fsOut is int;
       }
       // Quién es cada jugador (nombre real y correo): solo lo ve el profesor
       match /roster/{uid} {
