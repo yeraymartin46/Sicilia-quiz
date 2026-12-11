@@ -69,6 +69,22 @@ const Music = {
     else if(kind==="bad"){ this.note(52,t,.18,"sawtooth",.06); this.note(47,t+.14,.28,"sawtooth",.06); }
     else if(kind==="join"){ this.note(88,t,.08,"sine",.08); }
     else if(kind==="end"){ [72,76,79,84].forEach((n,i)=>this.note(n,t+i*.12,.3,"triangle",.1)); }
+    else if(kind==="step3"){ this.note(67,t,.25,"triangle",.12); this.hit(t,.12,.18,900); }
+    else if(kind==="step2"){ this.note(71,t,.25,"triangle",.12); this.note(74,t+.12,.3,"triangle",.12); this.hit(t,.12,.2,900); }
+    else if(kind==="drum"){ // redoble de tambor que accelera i puja de volum (2,2 s)
+      let x = 0; for(let i=0;i<60 && x<2.2;i++){ const k = x/2.2; this.hit(t+x, .06, .05+.2*k, 1400); x += .085 - .05*k; }
+    }
+    else if(kind==="fanfare"){ // plat + fanfàrria de victòria
+      this.hit(t, 1.4, .35, 5000); this.note(43,t,.5,"triangle",.25);
+      [[72,0,.14],[72,.15,.14],[72,.3,.14],[77,.45,.5],[81,.95,.2],[79,1.15,.2],[84,1.35,1]].forEach(([n,d,l])=>{ this.note(n,t+d,l,"square",.06); this.note(n-12,t+d,l,"triangle",.1); });
+    }
+  },
+  hit(t, d, vol, freq){ // cop de soroll filtrat (tambor/plat)
+    const ctx=this.ctx; if(!this.noise){ const len=ctx.sampleRate, buf=ctx.createBuffer(1,len,ctx.sampleRate), ch=buf.getChannelData(0); for(let i=0;i<len;i++) ch[i]=Math.random()*2-1; this.noise=buf; }
+    const s=ctx.createBufferSource(), f=ctx.createBiquadFilter(), g=ctx.createGain();
+    s.buffer=this.noise; f.type = freq>3000 ? "highpass" : "bandpass"; f.frequency.value=freq;
+    g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(.0001, t+d);
+    s.connect(f).connect(g).connect(ctx.destination); s.start(t, Math.random()*.5); s.stop(t+d+.05);
   },
   async getBuffer(id){
     if(this.buffers[id]) return this.buffers[id];
@@ -254,6 +270,7 @@ function packCustom(k){ return applyPack({}, k); }
 function normCustom(c){
   c = c || {};
   if(!c.scene){ const k = c.pack || ({pizarra:"pizarra",neon:"espacio",mar:"mar",volca:"dinos",paper:"lab"}[c.theme]) || "pizarra"; const m=c.music, bg=c.bg; applyPack(c, k); if(m && !c.pack) c.music=m; if(bg){ c.bg=bg; c.scene="photo"; } }
+  if(OLD_BUBBLES[c.bubble]) c.bubble = OLD_BUBBLES[c.bubble]; // old Spanish default messages -> Catalan
   if(OLD_BUBBLES[c.bubble]) c.bubble = OLD_BUBBLES[c.bubble]; // old Spanish default messages -> Catalan
   delete c.theme; return c;
 }

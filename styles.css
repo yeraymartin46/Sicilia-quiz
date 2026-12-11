@@ -356,3 +356,44 @@ ul.fmt{margin:0;padding-left:18px;display:flex;flex-direction:column;gap:5px;fon
 
 /* Fuente «Periódico»: Alfa Slab One solo tiene un grosor; no inventar negritas en títulos */
 h1,h2,h3,.brand,.qnum,.ans-in .let,.grade,.codein,.summary .v,.s-title,.bigcode,.s-btn,.timer,.answer .lt,.answer .cnt,.podium .blk,.fb .big,.bubble,.mn,.g-name,.code{font-synthesis:none}
+
+/* ===== Podi final animat: 3r, 2n, redoble, 1r amb confeti ===== */
+.pod-show{display:flex;flex-direction:column;gap:14px}
+.pod-head{display:flex;flex-direction:column;align-items:center;gap:4px}
+.pod-head .s-title .win{color:var(--a3);display:inline-block;animation:winPop .7s cubic-bezier(.2,1.6,.4,1) both}
+@keyframes winPop{from{transform:scale(.2) rotate(-12deg);opacity:0}to{transform:scale(1);opacity:1}}
+.podium{min-height:240px}
+.podium .p{position:relative}
+.podium .p .nm,.podium .p .pts{opacity:0;transform:translateY(14px) scale(.8);transition:opacity .4s .55s,transform .5s .55s cubic-bezier(.2,1.6,.4,1)}
+.podium .p.up .nm,.podium .p.up .pts{opacity:1;transform:none}
+.podium .blk{height:18px;transition:height .8s cubic-bezier(.3,1.4,.5,1);position:relative;overflow:hidden}
+.podium .p.up .blk{height:var(--h)}
+.podium .blk .n{opacity:0;transition:opacity .3s .5s}
+.podium .p.up .blk .n{opacity:1}
+.podium .blk .q{position:absolute;inset:0;display:grid;place-items:center;font-size:1.4rem;opacity:.55;transition:opacity .2s}
+.podium .p.up .blk .q{opacity:0}
+.podium .crown{position:absolute;top:-46px;font-size:2.4rem;opacity:0;transform:translateY(-40px) rotate(-20deg)}
+.podium .p.up .crown{animation:crownDrop .7s .7s cubic-bezier(.2,1.6,.4,1) both}
+@keyframes crownDrop{from{opacity:0;transform:translateY(-60px) rotate(-30deg)}to{opacity:1;transform:translateY(0) rotate(-8deg)}}
+.podium .p[data-pl="1"].up .blk{box-shadow:0 0 0 3px rgba(255,255,255,.5),0 0 40px 10px color-mix(in srgb,var(--a3) 60%,transparent);animation:glow 1.4s 1s ease-in-out infinite alternate}
+@keyframes glow{to{box-shadow:0 0 0 3px rgba(255,255,255,.8),0 0 60px 22px color-mix(in srgb,var(--a3) 70%,transparent)}}
+/* Redoble: la caixa del 1r tremola i el «?» batega */
+.drumroll .p[data-pl="1"] .blk{animation:shake .12s linear infinite}
+.drumroll .p[data-pl="1"] .blk .q{opacity:1;animation:qBeat .3s ease-in-out infinite alternate}
+@keyframes shake{0%{transform:translateX(-2px) rotate(-1deg)}50%{transform:translateX(2px) rotate(1deg)}100%{transform:translateX(-2px) rotate(-1deg)}}
+@keyframes qBeat{to{transform:scale(1.5)}}
+.m-drum{animation:shake .14s linear infinite}
+.m-drum .arm-r,.m-drum .arm-l{animation:wave .14s ease-in-out infinite}
+.pod-skip{background:var(--s-panel);border:1px solid var(--s-line);color:var(--s-fg);padding:7px 14px;border-radius:10px;font-weight:600;opacity:.85;cursor:pointer}
+.pod-show.done .pod-skip{visibility:hidden}
+/* La resta (taula de notes) apareix quan acaba el podi */
+.pod-rest{display:flex;flex-direction:column;gap:18px;opacity:0;transform:translateY(20px);pointer-events:none;transition:opacity .6s 1.2s,transform .6s 1.2s}
+.pod-show.done + .pod-rest{opacity:1;transform:none;pointer-events:auto}
+/* Confeti */
+.confetti{position:fixed!important;inset:0;pointer-events:none;overflow:hidden;z-index:60}
+.confetti i{position:absolute;top:-24px;animation:confFall linear both}
+@keyframes confFall{0%{transform:translate(0,0) rotate(0)}100%{transform:translate(var(--dx),110vh) rotate(var(--r))}}
+/* Alumne al podi */
+.podpos{align-self:center;font-family:var(--font-display);font-size:clamp(1.6rem,5vw,2.4rem);padding:8px 22px;border-radius:999px;background:var(--a3);color:var(--a-fg);animation:winPop .7s cubic-bezier(.2,1.6,.4,1) both;font-synthesis:none}
+.podpos.p2{background:var(--a2)}.podpos.p3{background:var(--a1)}
+@media (prefers-reduced-motion:reduce){.confetti{display:none}.podium .blk,.podium .p *,.pod-rest{transition:none!important;animation:none!important}.podium .p.up .crown{opacity:1;transform:rotate(-8deg)}}
