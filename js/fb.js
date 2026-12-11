@@ -5,14 +5,14 @@ import { getFirestore, doc, getDoc, setDoc, updateDoc, deleteDoc, collection, qu
 import { firebaseConfig, TEACHERS } from "./config.js";
 
 if(firebaseConfig.apiKey === "PEGAR_AQUI"){
-  document.getElementById("app").innerHTML = `<div class="panel" style="margin-top:30px"><h2>Falta configurar Firebase</h2><p class="muted">Pega la configuración de tu proyecto en <code>js/config.js</code>.</p></div>`;
+  document.getElementById("app").innerHTML = `<div class="panel" style="margin-top:30px"><h2>Falta configurar Firebase</h2><p class="muted">Enganxa la configuració del teu projecte a <code>js/config.js</code>.</p></div>`;
   throw new Error("Firebase sin configurar");
 }
 const app = initializeApp(firebaseConfig);
 const auth = getAuth(app);
 const db = getFirestore(app);
 const provider = new GoogleAuthProvider();
-provider.setCustomParameters({ hd: "iesicilia.cat", prompt: "select_account" });
+provider.setCustomParameters({ hd: "iesicilia.cat", prompt: "select_account", hl: "ca" });
 
 const ref = p => doc(db, ...p.split("/"));
 const withId = d => ({ id: d.id, ...d.data() });
@@ -45,9 +45,9 @@ window.startApp({
     try{ await signInWithPopup(auth, provider); }
     catch(e){
       if(e.code === "auth/popup-closed-by-user" || e.code === "auth/cancelled-popup-request" || e.code === "auth/user-cancelled") return;
-      if(e.code === "auth/popup-blocked") throw new Error("El navegador ha bloqueado la ventana de Google. Pulsa el icono de ventana bloqueada en la barra de direcciones, elige «Permitir siempre» y vuelve a pulsar «Continuar con Google».");
-      if(e.code === "auth/network-request-failed") throw new Error("No hay conexión con Google. Comprueba el wifi y vuelve a intentarlo.");
-      if(e.code === "auth/operation-not-supported-in-this-environment" || e.code === "auth/web-storage-unsupported") throw new Error("Este navegador no permite iniciar sesión aquí. Abre la página en Chrome (no en modo incógnito) y vuelve a intentarlo.");
+      if(e.code === "auth/popup-blocked") throw new Error("El navegador ha bloquejat la finestra de Google. Prem la icona de finestra bloquejada a la barra d’adreces, tria «Permet sempre» i torna a prémer «Continua amb Google».");
+      if(e.code === "auth/network-request-failed") throw new Error("No hi ha connexió amb Google. Comprova la wifi i torna-ho a provar.");
+      if(e.code === "auth/operation-not-supported-in-this-environment" || e.code === "auth/web-storage-unsupported") throw new Error("Aquest navegador no permet iniciar sessió aquí. Obre la pàgina a Chrome (no en mode d’incògnit) i torna-ho a provar.");
       throw e;
     }
   },
