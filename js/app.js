@@ -506,7 +506,7 @@ function askPrompt(a){
   const lang = a.lang||"català";
   const types = ASK_TYPES.filter(t=>(a.types||ASK_TYPES).includes(t)); if(!types.length) types.push("quiz");
   const mix = types.length>1;
-  return `Prepara’m un qüestionari tipus Kahoot de ${a.n||10} preguntes en ${lang} sobre: ${a.tema||"[TEMA]"}.` +
+  return `Prepara’m un qüestionari tipus Kahoot de ${a.n||10} preguntes en ${lang} sobre: ${a.tema||(a.doc?"el material que t’enganxo al final":"[TEMA]")}.` +
     (a.materia?` Matèria: ${a.materia}.`:"") + (a.curso?` Alumnes de ${a.curso}.`:"") +
     (mix?` Barreja aquests tipus de pregunta: ${types.map(t=>QTYPES[t].name.toLowerCase()).join(", ")}.`:"") +
     (a.extra?`\nTingues en compte això (si hi ha enllaços, basa’t en la seva teoria):\n${a.extra}`:"") +
@@ -519,7 +519,8 @@ Temps: 25
 
 ${types.map((t,i)=>`${i+1}. ${FORMAT_OF[t]}`).join("\n\n")}
 
-Normes: ${types.map(t=>RULE_OF[t]).join(" ")} Respostes curtes (màxim 75 caràcters). Si una pregunta necessita més temps, posa a sota de la pregunta una línia «Temps: 30». Mantén tal qual les paraules Títol, Matèria, Tema, Curs, Temps i Tipus (i relacionar, ordenar, escriure) encara que el quiz sigui en un altre idioma.`;
+Normes: ${types.map(t=>RULE_OF[t]).join(" ")} Respostes curtes (màxim 75 caràcters). Si una pregunta necessita més temps, posa a sota de la pregunta una línia «Temps: 30». Mantén tal qual les paraules Títol, Matèria, Tema, Curs, Temps i Tipus (i relacionar, ordenar, escriure) encara que el quiz sigui en un altre idioma.` +
+    (a.doc?`\n\nFes totes les preguntes a partir d’aquest material (${a.doc.name}):\n"""\n${a.doc.text}\n"""`:"");
 }
 function typeFromWord(w){
   w = normText(w);
@@ -564,6 +565,92 @@ function finishImported(cur, warn){
   }
   return q;
 }
+/* ---------- reading an uploaded file (text, Word, LibreOffice or PDF) as plain text ---------- */
+const LIB_URL = {
+  jszip:"https://cdn.jsdelivr.net/npm/jszip@3.10.1/dist/jszip.min.js",
+  pdf:"https://cdn.jsdelivr.net/npm/pdfjs-dist@4.10.38/legacy/build/pdf.min.mjs",
+  pdfWorker:"https://cdn.jsdelivr.net/npm/pdfjs-dist@4.10.38/legacy/build/pdf.worker.min.mjs"
+};
+const libCache = {};
+function userErr(msg){ const e = new Error(msg); e.user = true; return e; }
+function loadScript(url){ return libCache[url] || (libCache[url] = new Promise((ok, ko)=>{ const s=document.createElement("script"); s.src=url; s.onload=ok; s.onerror=()=>{ delete libCache[url]; ko(userErr("No s’ha pogut carregar el lector de fitxers. Revisa la connexió.")); }; document.head.appendChild(s); })); }
+const FILE_ACCEPT = ".txt,.md,.text,.docx,.odt,.pdf,text/plain,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document,application/vnd.oasis.opendocument.text";
+async function fileText(file){
+  const ext = (file.name.match(/\.([a-z0-9]+)$/i)||["",""])[1].toLowerCase();
+  if(ext==="docx" || ext==="odt"){
+    await loadScript(LIB_URL.jszip);
+    const zip = await JSZip.loadAsync(file);
+    return ext==="docx" ? docxText(zip) : odtText(zip);
+  }
+  if(ext==="pdf" || file.type==="application/pdf") return pdfText(file);
+  if(ext==="doc") throw userErr("Els fitxers .doc antics no es poden llegir. Al Word, desa’l com a .docx o PDF i torna-ho a provar.");
+  if(ext==="pages") throw userErr("Els fitxers de Pages no es poden llegir. A Pages, exporta’l com a Word o PDF i torna-ho a provar.");
+  const buf = await file.arrayBuffer();
+  let txt = new TextDecoder("utf-8").decode(buf);
+  if(txt.includes("�")) txt = new TextDecoder("windows-1252").decode(buf);  // old Windows text files
+  return txt.replace(/^﻿/, "");
+}
+// Word: one line per paragraph; list items get "- " (bullets) or "1. " (numbers) because Word hides those marks
+async function docxText(zip){
+  const main = zip.file("word/document.xml"); if(!main) throw userErr("Aquest fitxer de Word no es pot llegir.");
+  const xml = new DOMParser().parseFromString(await main.async("string"), "application/xml");
+  const bullets = new Set();
+  const numF = zip.file("word/numbering.xml");
+  if(numF){
+    const nx = new DOMParser().parseFromString(await numF.async("string"), "application/xml");
+    const absBullet = {};
+    for(const a of nx.getElementsByTagName("w:abstractNum")){ const f = a.getElementsByTagName("w:numFmt")[0]; absBullet[a.getAttribute("w:abstractNumId")] = !!f && f.getAttribute("w:val")==="bullet"; }
+    for(const n of nx.getElementsByTagName("w:num")){ const a = n.getElementsByTagName("w:abstractNumId")[0]; if(a && absBullet[a.getAttribute("w:val")]) bullets.add(n.getAttribute("w:numId")); }
+  }
+  const styleNum = {};  // list styles ("Llista amb pics"...) carry their numbering in styles.xml
+  const stF = zip.file("word/styles.xml");
+  if(stF){
+    const sx = new DOMParser().parseFromString(await stF.async("string"), "application/xml");
+    for(const st of sx.getElementsByTagName("w:style")){ const n = st.getElementsByTagName("w:numId")[0]; if(n) styleNum[st.getAttribute("w:styleId")] = n.getAttribute("w:val"); }
+  }
+  const counters = {}, out = [];
+  for(const p of xml.getElementsByTagName("w:p")){
+    let t = "";
+    for(const el of p.getElementsByTagName("*")){ const n = el.tagName; if(n==="w:t") t += el.textContent; else if(n==="w:tab") t += " "; else if(n==="w:br" || n==="w:cr") t += "\n"; }
+    const num = p.getElementsByTagName("w:numId")[0], ps = p.getElementsByTagName("w:pStyle")[0];
+    const id = num ? num.getAttribute("w:val") : ps && styleNum[ps.getAttribute("w:val")];
+    if(id && id!=="0" && t.trim() && !/^\s*([*\-+✓✔•]|\d+[\.\)])/.test(t)){
+      if(bullets.has(id)) t = "- " + t; else { counters[id] = (counters[id]||0) + 1; t = counters[id] + ". " + t; }
+    }
+    out.push(t);
+  }
+  return out.join("\n");
+}
+async function odtText(zip){
+  const main = zip.file("content.xml"); if(!main) throw userErr("Aquest fitxer no es pot llegir.");
+  const xml = new DOMParser().parseFromString(await main.async("string"), "application/xml");
+  const walk = el => { let t = ""; for(const c of el.childNodes){ if(c.nodeType===3) t += c.nodeValue; else if(c.nodeType===1){ const n = c.tagName; if(n==="text:tab") t += " "; else if(n==="text:line-break") t += "\n"; else if(n==="text:s") t += " ".repeat(+c.getAttribute("text:c")||1); else t += walk(c); } } return t; };
+  return [...xml.getElementsByTagName("*")].filter(e=>e.tagName==="text:p" || e.tagName==="text:h").map(walk).join("\n");
+}
+async function pdfText(file){
+  let pdfjs;
+  try{ pdfjs = await import(LIB_URL.pdf); }catch(e){ throw userErr("No s’ha pogut carregar el lector de PDF. Revisa la connexió."); }
+  pdfjs.GlobalWorkerOptions.workerSrc = LIB_URL.pdfWorker;
+  const doc = await pdfjs.getDocument({data:new Uint8Array(await file.arrayBuffer())}).promise;
+  const pages = [];
+  for(let i=1;i<=doc.numPages;i++){
+    const c = await (await doc.getPage(i)).getTextContent();
+    let t = "", lastY = null;
+    for(const it of c.items){ const y = it.transform ? Math.round(it.transform[5]) : null;
+      if(lastY!==null && y!==null && Math.abs(y-lastY)>2 && !t.endsWith("\n")) t += "\n";
+      t += it.str; if(it.hasEOL) t += "\n"; if(y!==null) lastY = y; }
+    pages.push(t);
+  }
+  const txt = pages.join("\n");
+  if(!txt.replace(/\s/g,"")) throw userErr("Aquest PDF no té text (sembla una foto o un escaneig). Adjunta’l directament a Claude amb el clip 📎.");
+  return txt;
+}
+function readUpload(input, cb){
+  const f = input.files && input.files[0]; input.value = ""; if(!f) return;
+  toast("Llegint «"+f.name+"»…");
+  fileText(f).then(t=>cb(t.replace(/\r\n?/g,"\n").replace(/[ \t]+\n/g,"\n").replace(/\n{3,}/g,"\n\n").trim(), f)).catch(e=>toast(e && e.user ? e.message : "No s’ha pogut llegir el fitxer. Prova de desar-lo com a PDF o .txt."));
+}
+
 function parseImport(txt){
   txt = (txt||"").trim(); if(!txt) return {error:"Enganxa aquí el text del quiz."};
   if(txt.startsWith("{")){ try{ const j = JSON.parse(txt); return {warn:[], quiz:{title:j.title||j.titulo||"", materia:j.materia||"", tema:j.tema||"", curso:j.curso||"", questions:(j.questions||j.preguntas||[]).map(q=>cleanQ({...q, text:q.text||q.pregunta||"", answers:q.answers||q.respuestas||[], correct:q.correct??q.correcta??0, time:q.time||20})).filter(q=>!checkQ(q))}}; }catch(e){ return {error:"El JSON no és vàlid: "+e.message}; } }
@@ -596,17 +683,19 @@ function parseImport(txt){
 function viewImport(){
   if(S.importText===null) S.importText = IMPORT_EXAMPLE;
   return `<div class="stack">
-    <div><h1>Crear amb IA o importar</h1><p class="muted">Enganxa aquí un quiz en text i es converteix en un quiz editable amb un clic.</p></div>
+    <div><h1>Crear amb IA o importar</h1><p class="muted">Enganxa aquí un quiz en text, o puja’l en un fitxer, i es converteix en un quiz editable amb un clic.</p></div>
     <div class="cols">
       <div class="stack">
-        <div class="field"><span class="label">Text del quiz</span>
+        <div class="field"><div class="row" style="gap:8px;align-items:center"><span class="label">Text del quiz</span><div class="spacer"></div>
+            <label class="btn small">📄 Pujar un fitxer<input type="file" hidden data-upload="quizfile" accept="${FILE_ACCEPT}"></label></div>
+          <p class="hint" style="margin:0">Enganxa el text o puja un fitxer amb el quiz (text, Word o PDF).</p>
           <textarea id="imp" rows="18" class="pre" style="border:1px solid var(--line);border-radius:10px;padding:12px;background:var(--surface)">${esc(S.importText)}</textarea></div>
         <div id="imp-prev"></div>
       </div>
       <aside class="stack">
         <div class="panel stack ask">
           <h3>Demanar un qüestionari a Claude</h3>
-          <p class="muted">Omple el que vulguis i prem el botó. S’obre Claude amb la petició ja escrita. Quan et contesti, copia el quiz, enganxa’l aquí a l’esquerra i prem “Crear quiz”.</p>
+          <p class="muted">Omple el que vulguis i prem el botó. S’obre Claude amb la petició ja escrita. Si vols, puja els teus apunts i les preguntes en sortiran. Quan Claude et contesti, copia el quiz (o desa’l en un fitxer), enganxa’l o puja’l aquí a l’esquerra i prem “Crear quiz”.</p>
           <label class="field"><span class="label">Tema</span><input id="ask-tema" class="inp" placeholder="Ex.: El complement directe" value="${esc(S.ask.tema)}"></label>
           <div class="row" style="gap:8px">
             <label class="field" style="flex:1;min-width:120px"><span class="label">Matèria</span><input id="ask-materia" class="inp" placeholder="Ex.: Llengua" value="${esc(S.ask.materia)}"></label>
@@ -618,6 +707,10 @@ function viewImport(){
           </div>
           <div class="field"><span class="label">Tipus de pregunta</span><div class="row" style="gap:6px">${ASK_TYPES.map(t=>{ const on=(S.ask.types||ASK_TYPES).includes(t); return `<button class="btn small ${on?"primary":"ghost"}" data-action="asktype" data-v="${t}" aria-pressed="${on}">${QTYPES[t].icon} ${QTYPES[t].name}</button>`; }).join("")}</div></div>
           <label class="field"><span class="label">Enllaços amb la teoria o indicacions (opcional)</span><textarea id="ask-extra" class="inp" rows="4" placeholder="Enganxa aquí enllaços o escriu què vols que hi entri">${esc(S.ask.extra)}</textarea></label>
+          <div class="field"><span class="label">Apunts o material (opcional)</span>
+            ${S.ask.doc?`<div class="row" style="gap:8px;align-items:center"><span class="chip" style="text-transform:none">📎 ${esc(S.ask.doc.name)}</span><span class="hint">${S.ask.doc.words} paraules</span><div class="spacer"></div><button class="btn small ghost danger" data-action="askdocdel" aria-label="Treure els apunts">✕</button></div>
+              <p class="hint" style="margin:0">Claude farà les preguntes a partir d’aquest material.</p>`
+            :`<label class="btn small" style="align-self:flex-start">📎 Pujar apunts (PDF, Word o text)<input type="file" hidden data-upload="askdoc" accept="${FILE_ACCEPT}"></label>`}</div>
           <button class="btn primary" data-action="askclaude" style="justify-content:center">Demanar a Claude</button>
           <button class="btn small ghost" data-action="copyprompt" style="align-self:flex-start">Copiar la petició</button>
         </div>
@@ -1507,8 +1600,12 @@ document.addEventListener("click", e=>{
     case "delsong": if(b.dataset.confirm){ const sid=b.dataset.v; Music.stop(); run(deleteSong(sid).then(()=>{ if(S.draft && S.draft.custom.music==="song:"+sid) S.draft.custom.music="arcade"; render(); }), "Cançó esborrada"); } else { b.dataset.confirm="1"; b.textContent="Torna a prémer per esborrar-la"; } break;
     case "stopmusic": Music.stop(); break;
     case "copyprompt": copyText(askPrompt(readAsk()), "Petició copiada. Enganxa-la a Claude."); break;
-    case "askclaude": { const a=readAsk(); if(!a.tema){ toast("Escriu primer el tema del qüestionari."); $("#ask-tema")?.focus(); break; }
-      window.open("https://claude.ai/new?q="+encodeURIComponent(askPrompt(a)), "_blank", "noopener"); break; }
+    case "askclaude": { const a=readAsk(); if(!a.tema && !a.doc){ toast("Escriu primer el tema del qüestionari o puja els apunts."); $("#ask-tema")?.focus(); break; }
+      const pr=askPrompt(a);
+      // With notes the request is too long for a link: copy it and open Claude empty, to paste it there
+      if(a.doc || pr.length>6000){ copyText(pr, "Petició copiada amb els apunts. A Claude, mantén premut el quadre de text i tria «Enganxar»."); window.open("https://claude.ai/new", "_blank", "noopener"); break; }
+      window.open("https://claude.ai/new?q="+encodeURIComponent(pr), "_blank", "noopener"); break; }
+    case "askdocdel": readAsk(); S.ask.doc=null; render(); break;
     case "impexample": S.importText = IMPORT_EXAMPLE; render(); break;
     case "doimport": { const r=parseImport(S.importText); if(r.error) break; const q=r.quiz;
       S.draft = {id:genId(), title:q.title||"Quiz importat", materia:q.materia||"Sense matèria", tema:q.tema||"General", curso:q.curso||"1r ESO", custom:packCustom("pizarra"), questions:q.questions.map(x=>fillQ({...x, img:null})), _isNew:true};
@@ -1630,6 +1727,10 @@ document.addEventListener("change", e=>{
   if(t.dataset.amb && t.tagName==="SELECT"){ ambTarget()[t.dataset.amb]=t.value; if(t.dataset.amb==="music") Music.stop(); if(S.view==="entrada") save(); render(); }
   if(t.dataset.qtype!==undefined && S.draft){ const q=S.draft.questions[+t.dataset.qtype]; q.type=t.value; fillQ(q); if(t.value==="type" && q.time<30) q.time=30; render(); }
   if(t.dataset.entrysrc!==undefined){ settings.entrySrc=t.value; save(); render(); }
+  if(t.dataset.upload==="quizfile"){ readUpload(t, txt=>{ if(!txt){ toast("El fitxer és buit."); return; } S.importText=txt; render(); const r=parseImport(txt); toast(r.error?"Fitxer carregat, però no hi he trobat preguntes. Revisa el format.":"Fitxer carregat: "+r.quiz.questions.length+" preguntes. Revisa-les i prem «Crear quiz»."); }); return; }
+  if(t.dataset.upload==="askdoc"){ readAsk(); readUpload(t, (txt, f)=>{ if(!txt){ toast("El fitxer és buit."); return; }
+      const MAX=150000; const cut=txt.length>MAX; S.ask.doc={name:f.name, text:cut?txt.slice(0,MAX):txt, words:(txt.match(/\S+/g)||[]).length};
+      render(); toast(cut?"Apunts carregats. Són molt llargs: només s’enviarà la primera part.":"Apunts carregats: "+f.name); }); return; }
   if(t.dataset.upload==="song" && t.files && t.files[0]){
     const f = t.files[0]; t.value = "";
     run(uploadSong(f).then(s=>{ SONGS.push(s); if(S.draft){ S.draft.custom.music="song:"+s.id; S.draft.custom.musicStart=0; } render(); toast("Cançó pujada: "+s.name); }));
