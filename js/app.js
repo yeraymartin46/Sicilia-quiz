@@ -712,6 +712,11 @@ function viewImport(){
           <div class="field"><span class="label">Tipus de pregunta</span><div class="row" style="gap:6px">${ASK_TYPES.map(t=>{ const on=(S.ask.types||ASK_TYPES).includes(t); return `<button class="btn small ${on?"primary":"ghost"}" data-action="asktype" data-v="${t}" aria-pressed="${on}">${QTYPES[t].icon} ${QTYPES[t].name}</button>`; }).join("")}</div></div>
           <label class="field"><span class="label">Enllaços amb la teoria o indicacions (opcional)</span><textarea id="ask-extra" class="inp" rows="4" placeholder="Enganxa aquí enllaços o escriu què vols que hi entri">${esc(S.ask.extra)}</textarea></label>
           <button class="btn primary" data-action="askclaude" style="justify-content:center">Demanar a Claude</button>
+          ${S.askLong?`<div id="ask-long" class="panel stack" style="border:2px solid var(--accent,#1f5eff)">
+            <b>Els apunts són llargs i s’han de passar a Claude en dos passos:</b>
+            <button class="btn primary" data-action="askcopy" style="justify-content:center">1. Copiar la petició</button>
+            <button id="ask-open" class="btn" data-action="askopen" style="justify-content:center">2. Obrir Claude</button>
+            <p class="hint" style="margin:0">3. A Claude, mantén el dit sobre el quadre on s’escriu, tria <b>Enganxar</b> i prem la fletxa d’enviar. Claude et tornarà el quiz.</p></div>`:""}
           <button class="btn small ghost" data-action="copyprompt" style="align-self:flex-start">Copiar la petició</button>
         </div>
         <div class="panel stack">
@@ -1602,10 +1607,13 @@ document.addEventListener("click", e=>{
     case "copyprompt": copyText(askPrompt(readAsk()), "Petició copiada. Enganxa-la a Claude."); break;
     case "askclaude": { const a=readAsk(); if(!a.tema && !a.doc){ toast("Escriu primer el tema del qüestionari o puja els apunts."); $("#ask-tema")?.focus(); break; }
       const pr=askPrompt(a);
-      // With notes the request is too long for a link: copy it and open Claude empty, to paste it there
-      if(a.doc || pr.length>6000){ copyText(pr, "Petició copiada amb els apunts. A Claude, mantén premut el quadre de text i tria «Enganxar»."); window.open("https://claude.ai/new", "_blank", "noopener"); break; }
-      window.open("https://claude.ai/new?q="+encodeURIComponent(pr), "_blank", "noopener"); break; }
-    case "askdocdel": readAsk(); S.ask.doc=null; render(); break;
+      const url="https://claude.ai/new?q="+encodeURIComponent(pr);
+      // Short enough: Claude opens with the request already written. Too long for a link: two clear steps on screen
+      if(url.length<=8000){ S.askLong=false; window.open(url, "_blank", "noopener"); break; }
+      S.askLong=true; render(); $("#ask-long")?.scrollIntoView({behavior:"smooth", block:"center"}); break; }
+    case "askcopy": { copyText(askPrompt(readAsk()), "✅ Petició copiada. Ara prem «2. Obrir Claude»."); const ob=$("#ask-open"); if(ob) ob.classList.add("primary"); break; }
+    case "askopen": window.open("https://claude.ai/new", "_blank", "noopener"); break;
+    case "askdocdel": readAsk(); S.ask.doc=null; S.askLong=false; render(); break;
     case "impexample": S.importText = IMPORT_EXAMPLE; render(); break;
     case "doimport": { const r=parseImport(S.importText); if(r.error) break; const q=r.quiz;
       S.draft = {id:genId(), title:q.title||"Quiz importat", materia:q.materia||"Sense matèria", tema:q.tema||"General", curso:q.curso||"1r ESO", custom:packCustom("pizarra"), questions:q.questions.map(x=>fillQ({...x, img:null})), _isNew:true};
