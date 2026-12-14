@@ -510,7 +510,7 @@ function askPrompt(a){
     (a.materia?` Matèria: ${a.materia}.`:"") + (a.curso?` Alumnes de ${a.curso}.`:"") +
     (mix?` Barreja aquests tipus de pregunta: ${types.map(t=>QTYPES[t].name.toLowerCase()).join(", ")}.`:"") +
     (a.extra?`\nTingues en compte això (si hi ha enllaços, basa’t en la seva teoria):\n${a.extra}`:"") +
-    `\n\nTorna-m’ho NOMÉS en aquest format de text, dins d’un bloc de codi, sense res més dins del bloc:
+    `\n\nCrea’m un fitxer de text descarregable (quiz.txt) que contingui NOMÉS el quiz en aquest format, sense res més:
 Títol: ...
 Matèria: ...
 Tema: ...
@@ -689,13 +689,13 @@ function viewImport(){
         <div class="field"><div class="row" style="gap:8px;align-items:center"><span class="label">Text del quiz</span><div class="spacer"></div>
             <label class="btn small">📄 Pujar un fitxer<input type="file" hidden data-upload="quizfile" accept="${FILE_ACCEPT}"></label></div>
           <p class="hint" style="margin:0">Enganxa el text o puja un fitxer amb el quiz (text, Word o PDF).</p>
-          <textarea id="imp" rows="18" class="pre" style="border:1px solid var(--line);border-radius:10px;padding:12px;background:var(--surface)">${esc(S.importText)}</textarea></div>
+          <textarea id="imp" rows="8" class="pre" style="height:230px;border:1px solid var(--line);border-radius:10px;padding:12px;background:var(--surface)">${esc(S.importText)}</textarea></div>
         <div id="imp-prev"></div>
       </div>
       <aside class="stack">
         <div class="panel stack ask">
           <h3>Demanar un qüestionari a Claude</h3>
-          <p class="muted">Puja els teus apunts (o escriu el tema), prem «Demanar a Claude» i Claude farà les preguntes a partir del teu material. Quan Claude et contesti, copia el quiz (o desa’l en un fitxer), enganxa’l o puja’l aquí a l’esquerra i prem “Crear quiz”.</p>
+          <p class="muted">Puja els teus apunts (o escriu el tema), prem «Demanar a Claude» i Claude farà les preguntes a partir del teu material. Claude et donarà un fitxer <b>quiz.txt</b>: descarrega’l, torna aquí, prem <b>📄 Pujar un fitxer</b> i després “Crear quiz”.</p>
           <div class="field"><span class="label">Apunts d’on sortiran les preguntes (opcional)</span>
             ${S.ask.doc?`<div class="row" style="gap:8px;align-items:center"><span class="chip" style="text-transform:none">📎 ${esc(S.ask.doc.name)}</span><span class="hint">${S.ask.doc.words} paraules</span><div class="spacer"></div><button class="btn small ghost danger" data-action="askdocdel" aria-label="Treure els apunts">✕</button></div>
               <p class="hint" style="margin:0">Claude farà les preguntes a partir d’aquest material.</p>`
@@ -751,7 +751,7 @@ function updateImportPreview(){
     <div class="row"><div><span class="label">Previsualització</span><h3>${esc(q.title||"Sense títol")}</h3><p class="muted">${esc(q.materia||"Sense matèria")} · ${esc(q.tema||"Sense tema")} · ${q.questions.length} preguntes</p></div><div class="spacer"></div>
       <button class="btn primary" data-action="doimport">Crear quiz</button></div>
     ${r.warn.length?`<ul class="muted" style="margin:0;padding-left:18px">${r.warn.map(w=>`<li>${esc(w)}</li>`).join("")}</ul>`:""}
-    <ol style="margin:0;padding-left:20px;display:flex;flex-direction:column;gap:6px">${q.questions.map(x=>`<li><b>${esc(x.text)}</b> <span class="chip">${QTYPES[qType(x)].icon} ${QTYPES[qType(x)].name}</span><br><span class="muted">${previewAnswers(x)}</span></li>`).join("")}</ol>
+    <ol style="margin:0;padding-left:20px;display:flex;flex-direction:column;gap:6px;max-height:230px;overflow:auto">${q.questions.map(x=>`<li><b>${esc(x.text)}</b> <span class="chip">${QTYPES[qType(x)].icon} ${QTYPES[qType(x)].name}</span><br><span class="muted">${previewAnswers(x)}</span></li>`).join("")}</ol>
   </div>`;
 }
 
