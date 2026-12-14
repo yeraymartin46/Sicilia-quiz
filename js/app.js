@@ -695,7 +695,11 @@ function viewImport(){
       <aside class="stack">
         <div class="panel stack ask">
           <h3>Demanar un qüestionari a Claude</h3>
-          <p class="muted">Omple el que vulguis i prem el botó. S’obre Claude amb la petició ja escrita. Si vols, puja els teus apunts i les preguntes en sortiran. Quan Claude et contesti, copia el quiz (o desa’l en un fitxer), enganxa’l o puja’l aquí a l’esquerra i prem “Crear quiz”.</p>
+          <p class="muted">Puja els teus apunts (o escriu el tema), prem «Demanar a Claude» i Claude farà les preguntes a partir del teu material. Quan Claude et contesti, copia el quiz (o desa’l en un fitxer), enganxa’l o puja’l aquí a l’esquerra i prem “Crear quiz”.</p>
+          <div class="field"><span class="label">Apunts d’on sortiran les preguntes (opcional)</span>
+            ${S.ask.doc?`<div class="row" style="gap:8px;align-items:center"><span class="chip" style="text-transform:none">📎 ${esc(S.ask.doc.name)}</span><span class="hint">${S.ask.doc.words} paraules</span><div class="spacer"></div><button class="btn small ghost danger" data-action="askdocdel" aria-label="Treure els apunts">✕</button></div>
+              <p class="hint" style="margin:0">Claude farà les preguntes a partir d’aquest material.</p>`
+            :`<label class="btn" style="justify-content:center">📎 Pujar apunts (PDF, Word o text)<input type="file" hidden data-upload="askdoc" accept="${FILE_ACCEPT}"></label>`}</div>
           <label class="field"><span class="label">Tema</span><input id="ask-tema" class="inp" placeholder="Ex.: El complement directe" value="${esc(S.ask.tema)}"></label>
           <div class="row" style="gap:8px">
             <label class="field" style="flex:1;min-width:120px"><span class="label">Matèria</span><input id="ask-materia" class="inp" placeholder="Ex.: Llengua" value="${esc(S.ask.materia)}"></label>
@@ -707,10 +711,6 @@ function viewImport(){
           </div>
           <div class="field"><span class="label">Tipus de pregunta</span><div class="row" style="gap:6px">${ASK_TYPES.map(t=>{ const on=(S.ask.types||ASK_TYPES).includes(t); return `<button class="btn small ${on?"primary":"ghost"}" data-action="asktype" data-v="${t}" aria-pressed="${on}">${QTYPES[t].icon} ${QTYPES[t].name}</button>`; }).join("")}</div></div>
           <label class="field"><span class="label">Enllaços amb la teoria o indicacions (opcional)</span><textarea id="ask-extra" class="inp" rows="4" placeholder="Enganxa aquí enllaços o escriu què vols que hi entri">${esc(S.ask.extra)}</textarea></label>
-          <div class="field"><span class="label">Apunts o material (opcional)</span>
-            ${S.ask.doc?`<div class="row" style="gap:8px;align-items:center"><span class="chip" style="text-transform:none">📎 ${esc(S.ask.doc.name)}</span><span class="hint">${S.ask.doc.words} paraules</span><div class="spacer"></div><button class="btn small ghost danger" data-action="askdocdel" aria-label="Treure els apunts">✕</button></div>
-              <p class="hint" style="margin:0">Claude farà les preguntes a partir d’aquest material.</p>`
-            :`<label class="btn small" style="align-self:flex-start">📎 Pujar apunts (PDF, Word o text)<input type="file" hidden data-upload="askdoc" accept="${FILE_ACCEPT}"></label>`}</div>
           <button class="btn primary" data-action="askclaude" style="justify-content:center">Demanar a Claude</button>
           <button class="btn small ghost" data-action="copyprompt" style="align-self:flex-start">Copiar la petició</button>
         </div>
