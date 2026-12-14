@@ -70,6 +70,11 @@ textarea{resize:vertical}
 .cols{display:grid;grid-template-columns:minmax(0,1fr) 380px;gap:18px;align-items:start}
 @media (max-width:860px){.cols{grid-template-columns:minmax(0,1fr)}}
 .f3{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px}
+.qins{display:flex;justify-content:center;margin:-6px 0}
+.qins .btn{opacity:.75}.qins .btn:hover{opacity:1}
+.qaddbox{border:2px dashed var(--line)}
+.qaddbox.flash{animation:qflash 1.2s ease}
+@keyframes qflash{0%,60%{box-shadow:0 0 0 4px var(--accent,#f5b700)}100%{box-shadow:none}}
 .qcard{border:1px solid var(--line);border-radius:var(--r);background:var(--surface);padding:14px;display:flex;flex-direction:column;gap:10px}
 .qhead{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
 .qnum{font-family:var(--font-display);font-weight:800;font-size:1.1rem;width:32px;height:32px;border-radius:8px;background:var(--surface-2);display:grid;place-items:center}

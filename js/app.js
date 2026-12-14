@@ -326,10 +326,11 @@ function viewEditor(){
       <textarea class="inp" rows="2" data-bind="questions.${i}.text" placeholder="Escriu la pregunta" style="border:1px solid var(--line);border-radius:9px;padding:9px 11px;background:var(--surface)">${esc(q.text)}</textarea>
       ${q.img?`<div class="row">${imgTag(q.img, 'class="thumb" alt=""')}<button class="btn small ghost danger" data-action="qimgdel" data-i="${i}">Treure la imatge</button></div>`:""}
       ${editorBody(q, i)}
-    </div>`).join("");
+    </div>${i<d.questions.length-1?`<div class="qins"><button class="btn small ghost" data-action="qadd" data-at="${i+1}">＋ Afegir una pregunta aquí</button></div>`:""}`).join("");
     return `<div class="stack">
     <div class="row"><button class="btn ghost" data-action="cancel">← Tornar</button><div class="spacer"></div>
       ${d._isNew?"":`<button class="btn ghost danger" data-action="delquiz">Eliminar quiz</button>`}
+      <button class="btn" data-action="qgoadd">＋ Afegir pregunta</button>
       <button class="btn" data-action="previewgame">Provar com a alumne</button>
       <button class="btn primary" data-action="savequiz">Desar</button></div>
     <div class="cols">
@@ -345,7 +346,7 @@ function viewEditor(){
         </div>
         ${classifyHTML(d)}
         ${qs}
-        <div class="panel stack" style="gap:8px"><span class="label">Afegir pregunta</span>
+        <div class="panel stack qaddbox" id="qaddbox" style="gap:8px"><h3 style="margin:0">＋ Afegir una pregunta nova</h3><p class="hint" style="margin:0">Tria el tipus. La pregunta s’afegeix al final del quiz. Recorda prémer «Desar».</p>
           <div class="row" style="gap:6px">${ADD_TYPES.map(t=>`<button class="btn small" data-action="qadd" data-v="${t}">+ ${QTYPES[t].icon} ${QTYPES[t].name}</button>`).join("")}</div>
           <p class="hint">Pots barrejar tipus en el mateix quiz. També pots canviar el tipus de qualsevol pregunta amb el seu desplegable.</p></div>
       </div>
@@ -1580,7 +1581,8 @@ document.addEventListener("click", e=>{
         Music.stop(); S.draft=null; S.view="quizzes"; render(); toast("Quiz desat"); if(settings.entrySrc===clean.id) save(); })).finally(()=>{ b.disabled=false; });
       break; }
     case "delquiz": if(b.dataset.confirm){ const qid=S.draft.id; run(FB.del("quizzes/"+qid).then(()=>{ quizzes = quizzes.filter(q=>q.id!==qid); Object.values(settings.org).forEach(ts=>ts.forEach(t=>{ t.quizzes=t.quizzes.filter(x=>x!==qid); })); save(); S.draft=null; S.view="quizzes"; render(); }), "Quiz eliminat"); } else { b.dataset.confirm="1"; b.textContent="Torna a prémer per eliminar"; } break;
-    case "qadd": { const t=b.dataset.v||"quiz"; const q=newQuestion(t); if(t==="type") q.time=30; S.draft.questions.push(q); render(); setTimeout(()=>{ const all=document.querySelectorAll(".qcard"); all[all.length-1]?.scrollIntoView({behavior:"smooth", block:"center"}); }, 30); break; }
+    case "qadd": { const t=b.dataset.v||"quiz"; const q=newQuestion(t); if(t==="type") q.time=30; const qs=S.draft.questions, at=b.dataset.at!=null ? +b.dataset.at : qs.length; qs.splice(at,0,q); render(); setTimeout(()=>{ const c=document.querySelectorAll(".qcard")[at]; c?.scrollIntoView({behavior:"smooth", block:"center"}); c?.querySelector("textarea")?.focus({preventScroll:true}); }, 30); toast("Pregunta "+(at+1)+" afegida. Pots canviar-ne el tipus amb el desplegable."); break; }
+    case "qgoadd": { const box=document.getElementById("qaddbox"); box?.scrollIntoView({behavior:"smooth", block:"center"}); box?.classList.remove("flash"); void box?.offsetWidth; box?.classList.add("flash"); break; }
     case "qdel": S.draft.questions.splice(+b.dataset.i,1); render(); break;
     case "qup": case "qdown": { const i=+b.dataset.i, j=a==="qup"?i-1:i+1; const qs=S.draft.questions; [qs[i],qs[j]]=[qs[j],qs[i]]; render(); break; }
     case "qimgdel": S.draft.questions[+b.dataset.i].img=null; render(); break;
