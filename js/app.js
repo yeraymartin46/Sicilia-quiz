@@ -715,7 +715,7 @@ function viewImport(){
           ${S.askSent?`<div id="ask-steps" class="panel stack" style="border:2px solid var(--accent,#1f5eff)">
             <b>Ara, a Claude:</b>
             <ol style="margin:0;padding-left:20px;display:flex;flex-direction:column;gap:6px">
-              <li>Si el quadre on s’escriu està <b>buit</b>, mantén-hi el dit i tria <b>Enganxar</b> (la petició ja està copiada).</li>
+              <li>Si el quadre on s’escriu està <b>buit</b>, fes-hi clic i prem <b>Ctrl+V</b> (a l’iPad, mantén-hi el dit i tria <b>Enganxar</b>). La petició ja està copiada.</li>
               <li>Prem la <b>fletxa d’enviar</b> i espera que Claude acabi.</li>
               <li>Descarrega el fitxer <b>quiz.txt</b> que et dona, torna aquí i prem <b>📄 Pujar un fitxer</b>.</li></ol>
             <div class="row" style="gap:8px"><button class="btn small" data-action="askcopy">Copiar la petició un altre cop</button><button class="btn small" data-action="askopen">Obrir Claude</button></div></div>`:""}
@@ -1611,7 +1611,7 @@ document.addEventListener("click", e=>{
       const pr=askPrompt(a);
       const url="https://claude.ai/new?q="+encodeURIComponent(pr);
       // Always copy the request too: on iPad the Claude app (or a long request) opens Claude with an empty box, and then it is pasted
-      copyText(pr, "✅ Petició copiada. Si a Claude el quadre surt buit, mantén el dit i tria «Enganxar».");
+      copyText(pr, "✅ Petició copiada. Si a Claude el quadre surt buit, enganxa-la amb Ctrl+V.");
       window.open(url.length<=8000 ? url : "https://claude.ai/new", "_blank", "noopener");
       S.askSent=true; render(); $("#ask-steps")?.scrollIntoView({behavior:"smooth", block:"center"}); break; }
     case "askcopy": copyText(askPrompt(readAsk()), "✅ Petició copiada. Ara prem «Obrir Claude»."); break;
