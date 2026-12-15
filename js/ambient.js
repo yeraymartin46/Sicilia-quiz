@@ -115,9 +115,10 @@ const COSTUMES = {
   dino:{name:"Dinosaure", back:"spikes", tail:true},
   bruja:{name:"Bruixa", hat:"witch", prop:"pumpkin"},
   cienti:{name:"Científica", pattern:"coat", hat:"goggles", prop:"flask"},
-  pirata:{name:"Pirata", hat:"pirate", pattern:"stripes", prop:"sword"}
+  pirata:{name:"Pirata", hat:"pirate", pattern:"stripes", prop:"sword"},
+  cartell:{name:"Cartell 2n d’ESO", sign:"2n d’ESO"}
 };
-const ANIMS = {bounce:"Saltar", float:"Surar", wave:"Saludar", dance:"Ballar", moon:"Moonwalk", flip:"Tombarella", jelly:"Gelatina", kick:"Puntada de karate", breakdance:"Break dance", guitar:"Guitarra elèctrica", spin:"Baldufa", robot:"Robot", rock:"Headbang rocker"};
+const ANIMS = {bounce:"Saltar", float:"Surar", wave:"Saludar", dance:"Ballar", moon:"Moonwalk", flip:"Tombarella", jelly:"Gelatina", kick:"Puntada de karate", breakdance:"Break dance", guitar:"Guitarra elèctrica", spin:"Baldufa", sixseven:"Six seven"};
 /* Banc de pinyes animades: durant la partida, a cada pregunta surt una combinació (disfressa + animació) a l'atzar. */
 /* Al banc no hi entren "Ballar" ni "Dinosaure" (SY), però es poden seguir triant a mà per a un quiz. */
 const PINA_BANK = {costumes:Object.keys(COSTUMES).filter(k=>k!=="dino"), anims:Object.keys(ANIMS).filter(k=>k!=="dance")};
@@ -200,18 +201,21 @@ function mascotSVG(key, o={}){
   if(c.prop==="flask") prop = `<g><path d="M200 196 h16 v20 l18 34 q3 8 -6 8 h-40 q-9 0 -6 -8 l18 -34z" fill="rgba(220,240,255,.85)" stroke="${OL}" stroke-width="3"/><path d="M189 238 h38 l7 12 q2 6 -5 6 h-42 q-7 0 -5 -6z" fill="#3cd17a"/></g>`;
   const trophy = o.trophy ? `<g transform="translate(14 200)"><path d="M-20 -34 h40 v12 q0 22 -20 24 q-20 -2 -20 -24z" fill="#ffc23d" stroke="${OL}" stroke-width="3"/><rect x="-5" y="2" width="10" height="10" fill="#e0a21b"/><rect x="-15" y="12" width="30" height="7" rx="2" fill="#c98a12" stroke="${OL}" stroke-width="2"/></g>` : "";
   const shoe = hero ? "#c8202b" : "#1f5eff";
-  const guitar = o.anim==="guitar" || o.anim==="rock";
+  const guitar = o.anim==="guitar", six = o.anim==="sixseven";
   const gtr = guitar ? `<g class="gtr" transform="translate(120 205) scale(1.35) translate(-120 -205)" stroke="${OL}" stroke-width="3.5" stroke-linejoin="round"><path d="M110 200 L22 146" stroke="#6b3a12" stroke-width="12" stroke-linecap="round"/><path d="M110 200 L22 146" stroke="#e8d7b0" stroke-width="2"/><path d="M14 132 l20 4 l-6 18 l-20 -6z" fill="#20222c"/><path d="M96 180 Q110 160 128 174 Q140 166 154 178 Q160 196 148 210 Q156 228 136 236 Q116 242 104 228 Q84 220 92 204 Q84 190 96 180Z" fill="#e53935"/><rect x="112" y="196" width="22" height="8" rx="2" fill="#20222c" transform="rotate(32 123 200)"/><circle cx="140" cy="216" r="4" fill="#ffd23f"/><circle cx="128" cy="226" r="4" fill="#ffd23f"/></g>` : "";
+  const sign = c.sign ? `<g transform="translate(196 40)"><rect x="-5" y="0" width="10" height="56" fill="#b07a3c" stroke="${OL}" stroke-width="3.5"/><rect x="-62" y="-46" width="124" height="50" rx="6" fill="#fff8e1" stroke="${OL}" stroke-width="4.5" transform="rotate(-4)"/><text x="0" y="-12" transform="rotate(-4)" text-anchor="middle" font-family="'Alfa Slab One',serif" font-size="25" fill="#c8202b">${esc(c.sign)}</text></g>` : "";
   const armR = guitar
     ? `<g class="arm-r arm-strum">${pHose("M158 152 Q170 186 140 200")}${pGlove(134,204,120)}</g>`
+    : six ? `<g class="arm-six arm-six-r">${pHose("M158 156 Q186 176 204 160")}${pGlove(210,152,170)}</g>`
+    : !o.point && sign ? `<g class="arm-r">${sign}${pHose("M158 152 Q186 132 190 98")}${pGlove(192,90,200)}</g>`
     : o.point
     ? `<g class="arm-r arm-pt">${pHose("M158 150 Q182 142 206 118")}<g transform="translate(206 118) rotate(-12)">${pPointer()}</g></g>`
     : `<g class="arm-r">${pHose("M158 152 Q186 132 190 98")}${pGlove(192,90,200)}</g>`;
   return `<svg viewBox="-50 -40 300 340" role="img" aria-label="Mascota: pinya${c.hero?" superheroi":key==="base"?"":" — "+esc(c.name)}"><defs><radialGradient id="g${id}" cx=".38" cy=".35" r=".75"><stop offset="0" stop-color="#ffd25a"/><stop offset=".6" stop-color="#f3a62a"/><stop offset="1" stop-color="#d1741a"/></radialGradient><clipPath id="${id}"><path d="${P_BODY}"/></clipPath></defs>
     ${back}<g class="leg leg-l">${pHose("M84 226 Q76 254 62 270")}${pShoe(52,280,o.anim==="moon"?1:-1,shoe)}</g><g class="leg leg-r">${pHose("M116 226 Q124 254 138 270")}${pShoe(148,280,1,shoe)}</g>
     <g class="crown">${pCrown()}</g><path d="${P_BODY}" fill="url(#g${id})"/><g clip-path="url(#${id})">${pSkin()}${pat}</g><path d="${P_BODY}" fill="none" stroke="${OL}" stroke-width="6"/>
-    ${guitar ? "" : `<g class="arm-l">${pHose("M42 160 Q20 186 44 204")}${pGlove(50,206,30)}</g>`}
-    ${face}${front}${gtr}${guitar ? `<g class="arm-l">${pHose("M42 160 Q26 176 26 152")}${pGlove(26,146,-60)}</g>` : ""}${armR}${guitar ? "" : prop}${trophy}</svg>`;
+    ${guitar ? "" : six ? `<g class="arm-six arm-six-l">${pHose("M42 160 Q14 180 -4 164")}${pGlove(-10,156,190)}</g>` : `<g class="arm-l">${pHose("M42 160 Q20 186 44 204")}${pGlove(50,206,30)}</g>`}
+    ${face}${front}${gtr}${guitar ? `<g class="arm-l">${pHose("M42 160 Q26 176 26 152")}${pGlove(26,146,-60)}</g>` : ""}${armR}${guitar || six ? "" : prop}${six && sign ? `<g transform="translate(-4 0)">${sign}</g>` : ""}${trophy}</svg>`;
 }
 function mascotHTML(c, o={}){
   const anim = o.anim || c.anim || "bounce";

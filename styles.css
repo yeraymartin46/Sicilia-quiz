@@ -241,18 +241,15 @@ button.answer:hover{transform:translateY(-2px)}
 @keyframes mGuitar{0%,100%{transform:rotate(-4deg)}50%{transform:rotate(4deg) translateY(-3%)}}
 .mascot .arm-strum{transform-box:fill-box;transform-origin:80% 0%;animation:mStrum .22s ease-in-out infinite alternate}
 @keyframes mStrum{from{transform:rotate(-14deg)}to{transform:rotate(14deg)}}
-/* Headbang rocker: guitarra + cop de cap */
-.m-rock{animation:mRock .5s ease-in-out infinite}
-@keyframes mRock{0%,100%{transform:rotate(0) translateY(0)}40%{transform:rotate(-12deg) translateY(4%)}}
-.m-rock .crown{transform-box:fill-box;transform-origin:50% 100%;animation:sway .25s ease-in-out infinite}
 /* Baldufa: gira sobre si mateixa */
 .m-spin{animation:mSpin 2.2s ease-in-out infinite}
 @keyframes mSpin{0%,20%,100%{transform:scaleX(1)}30%{transform:scaleX(-1)}40%{transform:scaleX(1)}50%{transform:scaleX(-1)}60%{transform:scaleX(1) translateY(-8%)}70%{transform:scaleX(-1) translateY(-8%)}80%{transform:scaleX(1)}}
-/* Robot: moviments a cops, rígids */
-.m-robot{animation:mRobot 1.6s steps(1) infinite}
-@keyframes mRobot{0%{transform:rotate(0) translateX(0)}25%{transform:rotate(-8deg) translateX(-6%)}50%{transform:rotate(0) translateY(-5%)}75%{transform:rotate(8deg) translateX(6%)}}
-.m-robot .arm-r{animation:mRobotArm 1.6s steps(1) infinite}
-@keyframes mRobotArm{0%,50%{transform:rotate(0)}25%{transform:rotate(-40deg)}75%{transform:rotate(30deg)}}
+/* Six seven: palmells amunt, les mans pugen i baixen alternades */
+.m-sixseven{animation:mSixBody .7s ease-in-out infinite}
+@keyframes mSixBody{0%,100%{transform:rotate(-3deg)}50%{transform:rotate(3deg)}}
+.mascot .arm-six{animation:mSix .7s ease-in-out infinite}
+.mascot .arm-six-r{animation-delay:-.35s}
+@keyframes mSix{0%,100%{transform:translateY(-12px)}50%{transform:translateY(12px)}}
 @media (prefers-reduced-motion:reduce){.mascot,.mascot *,.fx span{animation:none!important}}
 .bubble{background:#ffffff;color:#1b1b2b;border-radius:18px;padding:10px 16px;font-family:var(--font-display);font-weight:800;font-size:1.1rem;position:relative;box-shadow:0 6px 18px rgba(0,0,0,.2);max-width:260px;text-align:center;text-wrap:balance}
 .bubble::after{content:"";position:absolute;left:50%;bottom:-9px;margin-left:-9px;border:9px solid transparent;border-bottom:0;border-top-color:#ffffff}
