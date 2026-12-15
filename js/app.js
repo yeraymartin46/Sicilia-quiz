@@ -224,7 +224,7 @@ function quizCard(q){
     <div class="body"><div class="row" style="gap:6px"><span class="chip">${esc(q.materia||"Sense matèria")}</span></div>
       <h3>${esc(q.title)}</h3>
       ${placesOf(q.id).length?`<div class="row" style="gap:6px">${placesOf(q.id).map(([g,t])=>`<span class="place">📁 ${esc(g)} › ${esc(t)}</span>`).join("")}</div>`:""}
-      <p class="meta">${esc(q.tema)} · ${q.questions.length} preguntes · ${PRESETS[q.custom.music]?.name||"Música pròpia"}</p></div>
+      <p class="meta">${esc(q.tema)} · ${q.questions.length} preguntes · ${musicLabel(q.custom)}</p></div>
     <div class="actions"><button class="btn primary small" data-action="host" data-id="${q.id}">Llançar partida</button>
       <button class="btn small" data-action="hostexam" data-id="${q.id}" title="Cada alumne té les preguntes i les respostes en un ordre diferent i avança al seu ritme">📝 Examen</button>
       <button class="btn small" data-action="edit" data-id="${q.id}">Editar</button>
@@ -1055,7 +1055,20 @@ function openStage(custom){
   const st = $("#stage");
   st.className = "t-" + (custom.palette||"pizarra"); st.hidden = false; document.body.style.overflow = "hidden";
   st.innerHTML = `<div id="sbg">${sceneHTML(custom)}<div class="veil" id="veil" style="opacity:.2"></div>${particlesHTML(custom,16)}</div><div id="sct"></div>`;
-  if(!(G && G.mode==="player")) Music.play(custom.music, null, custom.musicStart);
+  if(G && G.mode!=="player"){ G.track = {}; Music.preload(Object.keys(MOMENTS).map(mo=>{ const v = musicChoice(custom, mo); return v==="auto" ? (G.track["next_"+mo] = pickTrack(mo)) : v; })); }
+  if(G && G.mode==="host") playMoment("lobby");
+}
+/* Música de cada moment (entrada, cada pregunta, podi). «A l'atzar» tria una música del moment, diferent de l'anterior. */
+function playMoment(mo){
+  if(!G || G.mode==="player") return; G.moment = mo; if(Music.muted) return;
+  const tr = G.track || (G.track = {}), v = musicChoice(G.custom, mo);
+  if(v==="none"){ Music.stop(); Music.cur = null; return; }
+  let k = v;
+  if(v==="auto"){ k = tr["next_"+mo] || pickTrack(mo, tr[mo]); delete tr["next_"+mo]; }
+  else if(Music.cur===v && (Music.src || Music.timer)) return; // la mateixa música triada a mà: continua sense tornar a començar
+  tr[mo] = k; Music.cur = k;
+  Music.play(k, null, String(k).startsWith("song:") ? G.custom.musicStart : 0);
+  if(v==="auto" && mo==="game") Music.preload([tr.next_game = pickTrack("game", k)]);
 }
 function veil(o){ const v=$("#veil"); if(v) v.style.opacity=o; }
 function stopGame(){ if(!G) return; clearInterval(G.timer); (G.podT||[]).forEach(clearTimeout); (G.unsubs||[]).forEach(f=>{ try{ f(); }catch(e){} }); }
@@ -1142,7 +1155,7 @@ async function hostNext(){
   const q = G.quiz.questions[G.qi];
   G.phase = "question"; G.answers = {}; G.qStart = null; G.t0 = Date.now();
   await FB.update("games/"+G.code, {phase:"question", qi:G.qi, qStart:FB.now(), reveal:null});
-  veil(.82); paintHostQuestion();
+  veil(.82); paintHostQuestion(); playMoment("game");
   if(G.ansUnsub) G.ansUnsub();
   G.ansUnsub = FB.watchColl(`games/${G.code}/answers`, ["qi","==",G.qi], docs=>{ docs.forEach(d=>{ G.answers[d.uid] = d; }); const na=$("#na"); if(na) na.textContent = Object.keys(G.answers).length; });
   G.unsubs.push(G.ansUnsub);
@@ -1266,8 +1279,8 @@ function podiumFinish(rk, quiet){
   if(!rk[0]) return;
   if(!quiet) Music.sfx("fanfare");
   confetti(quiet ? 60 : 160);
-  // La música del joc torna quan acaba la fanfàrria
-  G.podT.push(setTimeout(()=>{ if(G && G.phase==="end" && !Music.muted && G.mode!=="player") Music.play(G.custom.music, null, G.custom.musicStart); }, 3200));
+  // La música del podi comença quan acaba la fanfàrria
+  G.podT.push(setTimeout(()=>{ if(G && G.phase==="end" && G.mode!=="player") playMoment("podium"); }, 3200));
 }
 /* Pluja de confeti sobre l'escenari; s'esborra sola */
 function confetti(n){
@@ -1288,7 +1301,7 @@ async function examHostStart(){
   if(G.phase!=="lobby") return;
   G.phase="exam"; G.exAns={};
   await FB.update("games/"+G.code, {phase:"exam", examStart:FB.now()});
-  veil(.82); paintExamHost();
+  veil(.82); paintExamHost(); playMoment("game");
   G.unsubs.push(FB.watchColl(`games/${G.code}/answers`, null, docs=>{ docs.forEach(d=>{ G.exAns[d.id]=d; }); updateExamHost(); }));
 }
 function paintExamHost(){
@@ -1532,7 +1545,7 @@ function soloStart(quiz){
 function soloNext(){
   G.qi++; if(G.qi >= G.total) return soloEnd();
   const q = curQ(); G.phase="q"; G.t0 = Date.now(); veil(.82);
-  questionScreen(q, G.score);
+  questionScreen(q, G.score); playMoment("game");
   G.timer = setInterval(()=>{ const left=Math.max(0,Math.ceil(q.time-(Date.now()-G.t0)/1000)); const tm=$("#tm"); if(tm) tm.textContent=left; if(left<=0) soloAnswer({timeout:true}); }, 200);
 }
 function soloAnswer(a){
@@ -1603,8 +1616,12 @@ document.addEventListener("click", e=>{
       c.emojis=l.join(""); if(S.view==="entrada") save(); render(); break; }
     case "emojiclr": ambTarget().emojis=""; S.diyOpen=true; if(S.view==="entrada") save(); render(); break;
     case "pack": applyPack(ambTarget(), b.dataset.v); if(S.view==="entrada") save(); render(); break;
-    case "listen": Music.muted=false; Music.play(S.draft.custom.music, null, S.draft.custom.musicStart); if(String(S.draft.custom.music).startsWith("song:") && !Music.buffers[S.draft.custom.music.slice(5)]) toast("Carregant la cançó…"); break;
-    case "delsong": if(b.dataset.confirm){ const sid=b.dataset.v; Music.stop(); run(deleteSong(sid).then(()=>{ if(S.draft && S.draft.custom.music==="song:"+sid) S.draft.custom.music="arcade"; render(); }), "Cançó esborrada"); } else { b.dataset.confirm="1"; b.textContent="Torna a prémer per esborrar-la"; } break;
+    case "listen": { Music.muted=false; const mo=b.dataset.v||"lobby", c=S.draft.custom; let v=musicChoice(c, mo);
+      if(v==="none"){ Music.stop(); toast("En aquest moment no sona música"); break; }
+      if(v==="auto"){ v = pickTrack(mo, S.lastListen); toast(`A l’atzar: ara sona «${TRACKS[v].name}»`); } S.lastListen = v;
+      Music.play(v, null, c.musicStart);
+      if(String(v).startsWith("song:") ? !Music.buffers[v.slice(5)] : !Music.buffers["t:"+v]) toast("Carregant la música…"); break; }
+    case "delsong": if(b.dataset.confirm){ const sid=b.dataset.v; Music.stop(); run(deleteSong(sid).then(()=>{ if(S.draft){ const c=S.draft.custom; if(c.music==="song:"+sid) delete c.music; Object.keys(MOMENTS).forEach(mo=>{ const k="music"+mo[0].toUpperCase()+mo.slice(1); if(c[k]==="song:"+sid) c[k]="auto"; }); } render(); }), "Cançó esborrada"); } else { b.dataset.confirm="1"; b.textContent="Torna a prémer per esborrar-la"; } break;
     case "stopmusic": Music.stop(); break;
     case "copyprompt": copyText(askPrompt(readAsk()), "Petició copiada. Enganxa-la a Claude."); break;
     case "askclaude": { const a=readAsk(); if(!a.tema && !a.doc){ toast("Escriu primer el tema del qüestionari o puja els apunts."); $("#ask-tema")?.focus(); break; }
@@ -1697,7 +1714,7 @@ document.addEventListener("click", e=>{
       closeStage(); break;
     case "fullscreen": fsToggle(); break;
     case "podskip": podiumFinish(Object.values(G.players).sort((a,b)=>b.score-a.score)); break;
-    case "mute": Music.muted=!Music.muted; if(Music.muted) Music.stop(); else if(G.mode!=="player") Music.play(G.custom.music, null, G.custom.musicStart); b.textContent = Music.muted?"🔇 Sense so":"🔊 So"; break;
+    case "mute": Music.muted=!Music.muted; if(Music.muted) Music.stop(); else if(G.mode!=="player"){ Music.cur = null; playMoment(G.moment||"lobby"); } b.textContent = Music.muted?"🔇 Sense so":"🔊 So"; break;
     case "hoststart": run(G.exam ? examHostStart() : hostNext()); break;
     case "hostskip": run(hostReveal()); break;
     case "hostnext": run(hostNext()); break;
@@ -1735,7 +1752,7 @@ document.addEventListener("change", e=>{
   if(t.dataset.grupo!==undefined && G){ G.grupo=t.value; settings.lastGroup=t.value; save(); FB.update("games/"+G.code, {grupo:t.value}).catch(()=>{}); }
   if(t.dataset.recgrupo!==undefined){ const r = records.find(x=>x.id===t.dataset.recgrupo); if(r){ const g=t.value;
     run(FB.batch(r.ids.map(id=>({type:"update", path:"results/"+id, data:{grupo:g}}))).then(()=>{ r.grupo=g; render(); }), "Partida moguda a "+g); } }
-  if(t.dataset.amb && t.tagName==="SELECT"){ ambTarget()[t.dataset.amb]=t.value; if(t.dataset.amb==="music") Music.stop(); if(S.view==="entrada") save(); render(); }
+  if(t.dataset.amb && t.tagName==="SELECT"){ ambTarget()[t.dataset.amb]=t.value; if(t.dataset.amb.startsWith("music")) Music.stop(); if(S.view==="entrada") save(); render(); }
   if(t.dataset.qtype!==undefined && S.draft){ const q=S.draft.questions[+t.dataset.qtype]; q.type=t.value; fillQ(q); if(t.value==="type" && q.time<30) q.time=30; render(); }
   if(t.dataset.entrysrc!==undefined){ settings.entrySrc=t.value; save(); render(); }
   if(t.dataset.upload==="quizfile"){ readUpload(t, txt=>{ if(!txt){ toast("El fitxer és buit."); return; } S.importText=txt; render(); const r=parseImport(txt); toast(r.error?"Fitxer carregat, però no hi he trobat preguntes. Revisa el format.":"Fitxer carregat: "+r.quiz.questions.length+" preguntes. Revisa-les i prem «Crear quiz»."); }); return; }
@@ -1744,7 +1761,7 @@ document.addEventListener("change", e=>{
       render(); toast(cut?"Apunts carregats. Són molt llargs: només s’enviarà la primera part.":"Apunts carregats: "+f.name); }); return; }
   if(t.dataset.upload==="song" && t.files && t.files[0]){
     const f = t.files[0]; t.value = "";
-    run(uploadSong(f).then(s=>{ SONGS.push(s); if(S.draft){ S.draft.custom.music="song:"+s.id; S.draft.custom.musicStart=0; } render(); toast("Cançó pujada: "+s.name); }));
+    run(uploadSong(f).then(s=>{ SONGS.push(s); if(S.draft){ Object.assign(S.draft.custom, {musicLobby:"song:"+s.id, musicGame:"song:"+s.id, musicStart:0}); } render(); toast("Cançó pujada: "+s.name); }));
     return;
   }
   if(t.dataset.upload && t.files && t.files[0]){
