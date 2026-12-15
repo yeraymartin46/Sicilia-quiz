@@ -1091,8 +1091,8 @@ function fsExit(){ if(fsEl()) fsToggle(); }
 ["fullscreenchange","webkitfullscreenchange"].forEach(ev=>document.addEventListener(ev, ()=>{ const b=$("#fsbtn"); if(b) b.textContent=fsLabel(); examFsChange(); }));
 function paint(inner){ $("#sct").innerHTML = stageBar() + `<div class="s-main">${inner}</div>`; }
 const M = (o) => mascotHTML(G.custom, o);
-/* Durante las preguntes: la piña del moonwalk y la Superpiña se turnan (si el quiz usa una mascota propia, se mantiene). */
-const MQ = (o) => G.custom && G.custom.costume==="own" && G.custom.mascotImg ? M(o) : mascotHTML({costume: (G.qi||0)%2 ? "heroe" : "base"}, {...o, anim:"moon"});
+/* Durant les preguntes: a cada pregunta surt una pinya diferent del banc (si el quiz usa una mascota pròpia, es manté). */
+const MQ = (o) => { if(G.custom && G.custom.costume==="own" && G.custom.mascotImg) return M(o); const p = pinaFromBank(String(G.code||""), G.qi||0); return mascotHTML({costume:p.costume}, {...o, anim:p.anim}); };
 const pts = (ms, limit) => Math.max(0, Math.round(1000*(1-.5*Math.min(1, ms/(limit*1000)))));
 
 /* ---------- host (teacher screen) ---------- */

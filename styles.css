@@ -216,6 +216,40 @@ button.answer:hover{transform:translateY(-2px)}
 .m-moon .leg{transform-box:fill-box;transform-origin:100% 100%;animation:moonStep 1s ease-in-out infinite}
 .m-moon .leg-r{animation-delay:-.5s}
 @keyframes moonStep{0%{transform:translateX(0) rotate(0)}45%{transform:translateX(-22%) rotate(0)}55%{transform:translateX(-22%) rotate(14deg)}100%{transform:translateX(0) rotate(14deg)}}
+/* Tombarella: salta i fa una volta sencera */
+.m-flip{animation:mFlip 2.4s cubic-bezier(.45,0,.3,1) infinite}
+@keyframes mFlip{0%,30%,100%{transform:translateY(0) rotate(0)}38%{transform:translateY(4%) scale(1.05,.92) rotate(0)}60%{transform:translateY(-28%) rotate(-180deg)}80%{transform:translateY(0) rotate(-360deg)}88%{transform:translateY(2%) scale(1.06,.94) rotate(-360deg)}}
+/* Gelatina: s'aixafa i s'estira */
+.m-jelly{animation:mJelly 1.3s ease-in-out infinite;transform-origin:50% 100%}
+@keyframes mJelly{0%,100%{transform:scale(1,1)}25%{transform:scale(1.15,.85)}50%{transform:scale(.9,1.12) translateY(-6%)}75%{transform:scale(1.05,.95)}}
+.m-jelly .crown{transform-box:fill-box;transform-origin:50% 100%;animation:sway .65s ease-in-out infinite}
+/* Puntada de karate: cop de cama i de puny */
+.m-kick{animation:mKickBody 1.4s ease-in-out infinite}
+@keyframes mKickBody{0%,40%,100%{transform:rotate(0)}55%,70%{transform:rotate(-10deg)}}
+.m-kick .leg-r{transform-box:fill-box;transform-origin:0% 0%;animation:mKick 1.4s ease-in-out infinite}
+@keyframes mKick{0%,40%,100%{transform:rotate(0)}55%,70%{transform:rotate(-75deg)}}
+.m-kick .arm-l{animation:mPunch 1.4s ease-in-out infinite}
+@keyframes mPunch{0%,40%,100%{transform:rotate(0)}55%,70%{transform:rotate(-40deg) translateX(-10%)}}
+/* Break dance: es posa cap per avall i gira sobre el cap */
+.m-breakdance{animation:mBreak 3.6s ease-in-out infinite}
+@keyframes mBreak{0%,8%,92%,100%{transform:translateY(0) rotate(0) scaleX(1)}18%{transform:translateY(-6%) rotate(180deg) scaleX(1)}26%{transform:translateY(-6%) rotate(180deg) scaleX(-1)}34%{transform:translateY(-6%) rotate(180deg) scaleX(1)}42%{transform:translateY(-6%) rotate(180deg) scaleX(-1)}50%{transform:translateY(-6%) rotate(180deg) scaleX(1)}58%{transform:translateY(-6%) rotate(180deg) scaleX(-1)}66%{transform:translateY(-6%) rotate(180deg) scaleX(1)}74%{transform:translateY(-6%) rotate(180deg) scaleX(-1)}82%{transform:translateY(-6%) rotate(180deg) scaleX(1)}}
+.m-breakdance .leg{transform-box:fill-box;transform-origin:50% 0%;animation:mFlail .3s ease-in-out infinite alternate}
+.m-breakdance .leg-r{animation-delay:-.15s}
+@keyframes mFlail{from{transform:rotate(-30deg)}to{transform:rotate(30deg)}}
+/* Guitarra elèctrica: rasgueja i es balanceja */
+.m-guitar{animation:mGuitar 1s ease-in-out infinite}
+@keyframes mGuitar{0%,100%{transform:rotate(-4deg)}50%{transform:rotate(4deg) translateY(-3%)}}
+.mascot .arm-strum{transform-box:fill-box;transform-origin:80% 0%;animation:mStrum .22s ease-in-out infinite alternate}
+@keyframes mStrum{from{transform:rotate(-14deg)}to{transform:rotate(14deg)}}
+/* Baldufa: gira sobre si mateixa */
+.m-spin{animation:mSpin 2.2s ease-in-out infinite}
+@keyframes mSpin{0%,20%,100%{transform:scaleX(1)}30%{transform:scaleX(-1)}40%{transform:scaleX(1)}50%{transform:scaleX(-1)}60%{transform:scaleX(1) translateY(-8%)}70%{transform:scaleX(-1) translateY(-8%)}80%{transform:scaleX(1)}}
+/* Six seven: palmells amunt, les mans pugen i baixen alternades */
+.m-sixseven{animation:mSixBody .7s ease-in-out infinite}
+@keyframes mSixBody{0%,100%{transform:rotate(-3deg)}50%{transform:rotate(3deg)}}
+.mascot .arm-six{animation:mSix .7s ease-in-out infinite}
+.mascot .arm-six-r{animation-delay:-.35s}
+@keyframes mSix{0%,100%{transform:translateY(-12px)}50%{transform:translateY(12px)}}
 @media (prefers-reduced-motion:reduce){.mascot,.mascot *,.fx span{animation:none!important}}
 .bubble{background:#ffffff;color:#1b1b2b;border-radius:18px;padding:10px 16px;font-family:var(--font-display);font-weight:800;font-size:1.1rem;position:relative;box-shadow:0 6px 18px rgba(0,0,0,.2);max-width:260px;text-align:center;text-wrap:balance}
 .bubble::after{content:"";position:absolute;left:50%;bottom:-9px;margin-left:-9px;border:9px solid transparent;border-bottom:0;border-top-color:#ffffff}
