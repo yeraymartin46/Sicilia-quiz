@@ -115,8 +115,7 @@ const COSTUMES = {
   dino:{name:"Dinosaure", back:"spikes", tail:true},
   bruja:{name:"Bruixa", hat:"witch", prop:"pumpkin"},
   cienti:{name:"Científica", pattern:"coat", hat:"goggles", prop:"flask"},
-  pirata:{name:"Pirata", hat:"pirate", pattern:"stripes", prop:"sword"},
-  cartell:{name:"Cartell 2n d’ESO", sign:"2n d’ESO"}
+  pirata:{name:"Pirata", hat:"pirate", pattern:"stripes", prop:"sword"}
 };
 const ANIMS = {bounce:"Saltar", float:"Surar", wave:"Saludar", dance:"Ballar", moon:"Moonwalk", flip:"Tombarella", jelly:"Gelatina", kick:"Puntada de karate", breakdance:"Break dance", guitar:"Guitarra elèctrica", spin:"Baldufa", sixseven:"Six seven"};
 /* Banc de pinyes animades: durant la partida, a cada pregunta surt una combinació (disfressa + animació) a l'atzar. */
@@ -203,11 +202,9 @@ function mascotSVG(key, o={}){
   const shoe = hero ? "#c8202b" : "#1f5eff";
   const guitar = o.anim==="guitar", six = o.anim==="sixseven";
   const gtr = guitar ? `<g class="gtr" transform="translate(120 205) scale(1.35) translate(-120 -205)" stroke="${OL}" stroke-width="3.5" stroke-linejoin="round"><path d="M110 200 L22 146" stroke="#6b3a12" stroke-width="12" stroke-linecap="round"/><path d="M110 200 L22 146" stroke="#e8d7b0" stroke-width="2"/><path d="M14 132 l20 4 l-6 18 l-20 -6z" fill="#20222c"/><path d="M96 180 Q110 160 128 174 Q140 166 154 178 Q160 196 148 210 Q156 228 136 236 Q116 242 104 228 Q84 220 92 204 Q84 190 96 180Z" fill="#e53935"/><rect x="112" y="196" width="22" height="8" rx="2" fill="#20222c" transform="rotate(32 123 200)"/><circle cx="140" cy="216" r="4" fill="#ffd23f"/><circle cx="128" cy="226" r="4" fill="#ffd23f"/></g>` : "";
-  const sign = c.sign ? `<g transform="translate(196 40)"><rect x="-5" y="0" width="10" height="56" fill="#b07a3c" stroke="${OL}" stroke-width="3.5"/><rect x="-62" y="-46" width="124" height="50" rx="6" fill="#fff8e1" stroke="${OL}" stroke-width="4.5" transform="rotate(-4)"/><text x="0" y="-12" transform="rotate(-4)" text-anchor="middle" font-family="'Alfa Slab One',serif" font-size="25" fill="#c8202b">${esc(c.sign)}</text></g>` : "";
   const armR = guitar
     ? `<g class="arm-r arm-strum">${pHose("M158 152 Q170 186 140 200")}${pGlove(134,204,120)}</g>`
     : six ? `<g class="arm-six arm-six-r">${pHose("M158 156 Q186 176 204 160")}${pGlove(210,152,170)}</g>`
-    : !o.point && sign ? `<g class="arm-r">${sign}${pHose("M158 152 Q186 132 190 98")}${pGlove(192,90,200)}</g>`
     : o.point
     ? `<g class="arm-r arm-pt">${pHose("M158 150 Q182 142 206 118")}<g transform="translate(206 118) rotate(-12)">${pPointer()}</g></g>`
     : `<g class="arm-r">${pHose("M158 152 Q186 132 190 98")}${pGlove(192,90,200)}</g>`;
@@ -215,7 +212,7 @@ function mascotSVG(key, o={}){
     ${back}<g class="leg leg-l">${pHose("M84 226 Q76 254 62 270")}${pShoe(52,280,o.anim==="moon"?1:-1,shoe)}</g><g class="leg leg-r">${pHose("M116 226 Q124 254 138 270")}${pShoe(148,280,1,shoe)}</g>
     <g class="crown">${pCrown()}</g><path d="${P_BODY}" fill="url(#g${id})"/><g clip-path="url(#${id})">${pSkin()}${pat}</g><path d="${P_BODY}" fill="none" stroke="${OL}" stroke-width="6"/>
     ${guitar ? "" : six ? `<g class="arm-six arm-six-l">${pHose("M42 160 Q14 180 -4 164")}${pGlove(-10,156,190)}</g>` : `<g class="arm-l">${pHose("M42 160 Q20 186 44 204")}${pGlove(50,206,30)}</g>`}
-    ${face}${front}${gtr}${guitar ? `<g class="arm-l">${pHose("M42 160 Q26 176 26 152")}${pGlove(26,146,-60)}</g>` : ""}${armR}${guitar || six ? "" : prop}${six && sign ? `<g transform="translate(-4 0)">${sign}</g>` : ""}${trophy}</svg>`;
+    ${face}${front}${gtr}${guitar ? `<g class="arm-l">${pHose("M42 160 Q26 176 26 152")}${pGlove(26,146,-60)}</g>` : ""}${armR}${guitar || six ? "" : prop}${trophy}</svg>`;
 }
 function mascotHTML(c, o={}){
   const anim = o.anim || c.anim || "bounce";
