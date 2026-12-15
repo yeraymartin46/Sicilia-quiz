@@ -116,7 +116,19 @@ const COSTUMES = {
   bruja:{name:"Bruixa", hat:"witch", prop:"pumpkin"},
   cienti:{name:"Científica", pattern:"coat", hat:"goggles", prop:"flask"}
 };
-const ANIMS = {bounce:"Saltar", float:"Surar", wave:"Saludar", dance:"Ballar", moon:"Moonwalk"};
+const ANIMS = {bounce:"Saltar", float:"Surar", wave:"Saludar", dance:"Ballar", moon:"Moonwalk", flip:"Tombarella", jelly:"Gelatina", kick:"Puntada de karate"};
+/* Banc de pinyes animades: durant la partida, a cada pregunta surt una combinació (disfressa + animació) a l'atzar. */
+const PINA_BANK = {costumes:Object.keys(COSTUMES), anims:Object.keys(ANIMS)};
+function pinaHash(str){ let h=2166136261; for(const ch of str){ h^=ch.charCodeAt(0); h=Math.imul(h,16777619); } return h>>>0; }
+/* Mateixa pinya per a tothom a la mateixa pregunta (llavor = codi de partida + pregunta), i mai repeteix la de la pregunta anterior. */
+function pinaFromBank(seed, i){
+  const pick = j => { const h=pinaHash(seed+"#"+j), C=PINA_BANK.costumes, A=PINA_BANK.anims; return {costume:C[h%C.length], anim:A[(h>>>8)%A.length]}; };
+  const cur = pick(i); if(i<=0) return cur;
+  const prev = pick(i-1);
+  if(cur.costume===prev.costume){ const C=PINA_BANK.costumes; cur.costume = C[(C.indexOf(cur.costume)+1+pinaHash(seed+"c"+i)%(C.length-1))%C.length]; }
+  if(cur.anim===prev.anim){ const A=PINA_BANK.anims; cur.anim = A[(A.indexOf(cur.anim)+1+pinaHash(seed+"a"+i)%(A.length-1))%A.length]; }
+  return cur;
+}
 let MID = 0;
 function starPts(cx, cy, R, r){ const p=[]; for(let i=0;i<10;i++){ const a=Math.PI/5*i-Math.PI/2, rr=i%2?r:R; p.push((cx+rr*Math.cos(a)).toFixed(1)+","+(cy+rr*Math.sin(a)).toFixed(1)); } return p.join(" "); }
 /* La piña: protagonista oficial. Estilo cartoon retro: contorno grueso, brazos de goma, guantes y zapatillas. */
