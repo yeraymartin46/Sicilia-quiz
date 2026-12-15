@@ -20,13 +20,39 @@ const THEMES = {
   volca:{name:"Volcà", c:["#2d0f0c","#ff5a36","#ffb020","#f5e6c8","#c46bff"]},
   paper:{name:"Quadern", c:["#fbf8f1","#2856d8","#d8342a","#178a4c","#b7790a"]}
 };
-const PRESETS = {
-  none:{name:"Sense música"},
-  arcade:{name:"Arcade", bpm:150, wave:"square", vol:.035, lead:[72,76,79,76,74,77,81,77,72,76,79,84,83,79,74,71], bass:[48,48,53,55], bwave:"triangle"},
-  tension:{name:"Compte enrere", bpm:112, wave:"sawtooth", vol:.025, lead:[69,null,72,null,69,null,75,74,69,null,72,null,68,null,71,null], bass:[45,45,44,44], bwave:"triangle"},
-  relax:{name:"Tranquil·la", bpm:84, wave:"sine", vol:.06, lead:[67,71,74,71,64,67,71,67,65,69,72,69,62,67,71,74], bass:[43,40,41,38], bwave:"sine"},
-  fiesta:{name:"Festa", bpm:128, wave:"triangle", vol:.07, lead:[76,79,83,79,77,81,84,81,74,77,81,77,76,79,83,88], bass:[52,57,50,55], bwave:"square"}
+/* Músiques originals del joc (fitxers a music/), per moments. loop: [inici, final] en segons del tros que es repeteix. */
+const TRACKS = {
+  lofi:{name:"Lo-fi", mo:"lobby", loop:[0,24]},
+  trap:{name:"Trap", mo:"lobby", loop:[0,27.4286]},
+  rap:{name:"Rap clàssic", mo:"lobby", loop:[0,32]},
+  dembow:{name:"Dembow", mo:"lobby", loop:[10.1053,30.3158]},
+  aventura:{name:"Aventura", mo:"game", loop:[0,27.8261]},
+  pensa:{name:"Pensa!", mo:"game", loop:[0,36.9231]},
+  retro8:{name:"Retro 8 bits", mo:"game", loop:[0,27.4286]},
+  synth:{name:"Retro synth", mo:"game", loop:[0,35.5556]},
+  victoria:{name:"Victòria", mo:"podium", loop:[0,25.7143]},
+  epica:{name:"Èpica", mo:"podium", loop:[10.9091,32.7273]},
+  subidon:{name:"Subidón", mo:"podium", loop:[15,30]},
+  anys80:{name:"Anys 80", mo:"podium", loop:[16.5517,33.1034]}
 };
+const MOMENTS = {lobby:"Benvinguda", game:"Durant el joc", podium:"Podi"};
+const MUSIC_V = "20261215m";
+/* Què sona en cada moment: "auto" (a l'atzar), una música de TRACKS, "song:<id>" o "none".
+   Els quizzes antics només tenien custom.music: si era una cançó pròpia o «sense música» es respecta; si no, a l'atzar. */
+function musicChoice(c, mo){
+  const k = "music" + mo[0].toUpperCase() + mo.slice(1), v = c && c[k];
+  if(v) return v;
+  const old = c && c.music; if(old==="none" || String(old||"").startsWith("song:")) return old;
+  return "auto";
+}
+function pickTrack(mo, avoid){
+  const ks = Object.keys(TRACKS).filter(k=>TRACKS[k].mo===mo); const pool = ks.length>1 ? ks.filter(k=>k!==avoid) : ks;
+  return pool[Math.floor(Math.random()*pool.length)];
+}
+function musicLabel(c){
+  const vs = Object.keys(MOMENTS).map(mo=>musicChoice(c, mo));
+  if(vs.every(v=>v==="auto")) return "Música a l’atzar"; if(vs.every(v=>v==="none")) return "Sense música"; return "Música triada";
+}
 /* Large/animated images are stored apart as "media:<id>"; their blob URLs live here once loaded. */
 const mediaURL = {};
 const BLANK_IMG = "data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7";
@@ -46,17 +72,19 @@ const Music = {
       return;
     }
     if(customUrl){ this.audio = new Audio(customUrl); this.audio.loop = true; this.audio.volume = .5; this.audio.play().catch(()=>{}); return; }
-    const P = PRESETS[preset]; if(!P || !P.lead) return;
+    const T = TRACKS[preset]; if(!T) return;
     const ctx = this.ensure(); if(!ctx) return;
-    const spb = 60 / P.bpm / 2; let step = 0; let t = ctx.currentTime + .06;
-    this.timer = setInterval(()=>{
-      while(t < ctx.currentTime + .25){
-        const n = P.lead[step % P.lead.length]; if(n != null) this.note(n, t, spb*.9, P.wave, P.vol);
-        if(step % 4 === 0) this.note(P.bass[Math.floor(step/4) % P.bass.length], t, spb*3.6, P.bwave, P.vol*1.6);
-        step++; t += spb;
-      }
-    }, 60);
+    this.trackBuffer(preset).then(buf=>{ if(buf && tok===this.token && !this.muted) this.playBuffer(buf, 0, T.loop); }).catch(e=>console.warn("No s'ha pogut carregar la música", e));
   },
+  /* Les músiques del joc es descarreguen només quan fan falta i es guarden a la memòria */
+  trackBuffer(key){
+    const id = "t:"+key; if(this.buffers[id]) return Promise.resolve(this.buffers[id]);
+    if(!this.pending) this.pending = {};
+    if(!this.pending[id]) this.pending[id] = fetch(`music/${key}.mp3?v=${MUSIC_V}`).then(r=>{ if(!r.ok) throw new Error(r.status); return r.arrayBuffer(); })
+      .then(ab=>new Promise((res, rej)=>this.ensure().decodeAudioData(ab, res, rej))).then(b=>this.buffers[id]=b).finally(()=>{ delete this.pending[id]; });
+    return this.pending[id];
+  },
+  preload(keys){ if(!this.ensure()) return; keys.forEach(k=>{ if(TRACKS[k]) this.trackBuffer(k).catch(()=>{}); }); },
   note(midi, t, d, type, vol){
     const ctx=this.ctx, o=ctx.createOscillator(), g=ctx.createGain();
     o.type=type; o.frequency.value = 440*Math.pow(2,(midi-69)/12);
@@ -92,10 +120,10 @@ const Music = {
     const buf = await new Promise((res, rej)=>this.ctx.decodeAudioData(ab, res, rej));
     return this.buffers[id] = buf;
   },
-  playBuffer(buf, off){
-    const ctx=this.ctx, s=ctx.createBufferSource(), g=ctx.createGain(); g.gain.value=.55;
+  playBuffer(buf, off, loop){
+    const ctx=this.ctx, s=ctx.createBufferSource(), g=ctx.createGain(); g.gain.value = loop ? .5 : .55;
     off = Math.min(Math.max(0, off), Math.max(0, buf.duration-1));
-    s.buffer=buf; s.loop=true; s.loopStart=off; s.loopEnd=buf.duration; s.connect(g).connect(ctx.destination); s.start(0, off); this.src=s;
+    s.buffer=buf; s.loop=true; s.loopStart = loop ? loop[0] : off; s.loopEnd = loop ? Math.min(loop[1], buf.duration) : buf.duration; s.connect(g).connect(ctx.destination); s.start(0, off); this.src=s;
   },
   stop(){ this.token++; if(this.src){ try{ this.src.stop(); }catch(e){} this.src=null; } clearInterval(this.timer); this.timer=null; if(this.audio){ this.audio.pause(); this.audio=null; } }
 };
@@ -279,21 +307,21 @@ function particlesHTML(c, n=16){
   return `<div class="fx">${h}</div>`;
 }
 const PACKS = {
-  pinas:{name:"Futbol i pinyes", scene:"estadio", costume:"pina", palette:"cesped", emojis:"⚽🍍🏆", music:"fiesta", anim:"bounce", bubble:"Escriu el codi i salta al camp!"},
-  espacio:{name:"Viatge espacial", scene:"espacio", costume:"astro", palette:"neon", emojis:"🚀⭐🪐", music:"tension", anim:"float", bubble:"Compte enrere! Escriu el codi"},
-  selva:{name:"Expedició a la selva", scene:"selva", costume:"explo", palette:"pizarra", emojis:"🦜🌿🐒", music:"relax", anim:"wave", bubble:"Marxem d’expedició!"},
-  mar:{name:"Fons del mar", scene:"mar", costume:"buzo", palette:"mar", emojis:"🐠🫧🐙", music:"relax", anim:"float", bubble:"A l’aigua! Escriu el codi"},
-  dinos:{name:"Dinosaures", scene:"volcan", costume:"dino", palette:"volca", emojis:"🦕🌋🦴", music:"arcade", anim:"dance", bubble:"Rooaar! Entra a la partida"},
-  miedo:{name:"Nit de por", scene:"noche", costume:"bruja", palette:"noche", emojis:"🎃👻🦇", music:"tension", anim:"dance", bubble:"Entra… si goses"},
-  lab:{name:"Laboratori", scene:"cuaderno", costume:"cienti", palette:"paper", emojis:"🧪🔬⚛️", music:"arcade", anim:"wave", bubble:"Experiment a punt! Entra"},
-  heroe:{name:"Superpinya", scene:"ciudad", costume:"heroe", palette:"neon", emojis:"💥⚡🍍", music:"arcade", anim:"bounce", bubble:"Superpinya al rescat! Escriu el codi"},
-  pizarra:{name:"Pissarra clàssica", scene:"pizarra", costume:"base", palette:"pizarra", emojis:"", music:"arcade", anim:"bounce", bubble:"Hola! Escriu el codi"}
+  pinas:{name:"Futbol i pinyes", scene:"estadio", costume:"pina", palette:"cesped", emojis:"⚽🍍🏆", anim:"bounce", bubble:"Escriu el codi i salta al camp!"},
+  espacio:{name:"Viatge espacial", scene:"espacio", costume:"astro", palette:"neon", emojis:"🚀⭐🪐", anim:"float", bubble:"Compte enrere! Escriu el codi"},
+  selva:{name:"Expedició a la selva", scene:"selva", costume:"explo", palette:"pizarra", emojis:"🦜🌿🐒", anim:"wave", bubble:"Marxem d’expedició!"},
+  mar:{name:"Fons del mar", scene:"mar", costume:"buzo", palette:"mar", emojis:"🐠🫧🐙", anim:"float", bubble:"A l’aigua! Escriu el codi"},
+  dinos:{name:"Dinosaures", scene:"volcan", costume:"dino", palette:"volca", emojis:"🦕🌋🦴", anim:"dance", bubble:"Rooaar! Entra a la partida"},
+  miedo:{name:"Nit de por", scene:"noche", costume:"bruja", palette:"noche", emojis:"🎃👻🦇", anim:"dance", bubble:"Entra… si goses"},
+  lab:{name:"Laboratori", scene:"cuaderno", costume:"cienti", palette:"paper", emojis:"🧪🔬⚛️", anim:"wave", bubble:"Experiment a punt! Entra"},
+  heroe:{name:"Superpinya", scene:"ciudad", costume:"heroe", palette:"neon", emojis:"💥⚡🍍", anim:"bounce", bubble:"Superpinya al rescat! Escriu el codi"},
+  pizarra:{name:"Pissarra clàssica", scene:"pizarra", costume:"base", palette:"pizarra", emojis:"", anim:"bounce", bubble:"Hola! Escriu el codi"}
 };
 // Default welcome messages from before the app was in Catalan, so saved quizzes switch language too
 const OLD_BUBBLES = {"¡Escribe el código y salta al campo!":PACKS.pinas.bubble, "¡Cuenta atrás! Escribe el código":PACKS.espacio.bubble, "¡Nos vamos de expedición!":PACKS.selva.bubble,
   "¡Al agua! Escribe el código":PACKS.mar.bubble, "¡Rooaar! Entra en la partida":PACKS.dinos.bubble, "Entra… si te atreves":PACKS.miedo.bubble, "¡Experimento listo! Entra":PACKS.lab.bubble,
   "¡Superpiña al rescate! Escribe el código":PACKS.heroe.bubble, "¡Hola! Escribe el código":PACKS.pizarra.bubble};
-function applyPack(c, k){ const p = PACKS[k] || PACKS.pizarra; Object.assign(c, {pack:k, scene:p.scene, costume:p.costume, palette:p.palette, emojis:p.emojis, music:p.music, anim:p.anim, bubble:p.bubble, bg:null, mascotImg:null}); return c; }
+function applyPack(c, k){ const p = PACKS[k] || PACKS.pizarra; Object.assign(c, {pack:k, scene:p.scene, costume:p.costume, palette:p.palette, emojis:p.emojis, anim:p.anim, bubble:p.bubble, bg:null, mascotImg:null}); return c; }
 function packCustom(k){ return applyPack({}, k); }
 function normCustom(c){
   c = c || {};
@@ -326,15 +354,27 @@ function ambEditorHTML(c, ctx){
         <label class="btn small" style="align-self:flex-start">Pujar foto de fons<input type="file" accept="image/*" hidden data-upload="bg"></label></div>
       ${ctx==="quiz"?`<div class="field"><span class="label">Colors de les respostes</span><div class="themes">${Object.entries(THEMES).map(([k,t])=>`<button class="theme-opt" data-action="palette" data-v="${k}" aria-pressed="${c.palette===k}"><span class="pv" style="background:${t.c[0]}">${t.c.slice(1).map(x=>`<i style="background:${x}"></i>`).join("")}</span>${t.name}</button>`).join("")}</div></div>`:""}
     </div></details>
-    ${ctx==="quiz"?`<div class="field"><span class="label">Música</span>
-      <select class="inp" data-amb="music">${Object.entries(PRESETS).map(([k,p])=>`<option value="${k}" ${c.music===k?"selected":""}>${p.name}</option>`).join("")}
-        ${SONGS.length?`<optgroup label="Les meves cançons">${SONGS.map(s=>`<option value="song:${s.id}" ${c.music==="song:"+s.id?"selected":""}>${esc(s.name)}</option>`).join("")}</optgroup>`:""}
-        ${String(c.music).startsWith("song:") && !SONGS.some(s=>"song:"+s.id===c.music)?`<option value="${esc(c.music)}" selected>Cançó esborrada (no sonarà)</option>`:""}</select>
-      <div class="row" style="gap:8px"><button class="btn small" data-action="listen">▶ Escoltar</button><button class="btn small ghost" data-action="stopmusic">Parar</button>
+    ${ctx==="quiz"?musicFieldHTML(c):""}`;
+}
+function musicFieldHTML(c){
+  const songs = Object.keys(MOMENTS).map(mo=>musicChoice(c, mo)).filter(v=>String(v).startsWith("song:"));
+  const sel = mo=>{ const v = musicChoice(c, mo), opt=(val, txt)=>`<option value="${esc(val)}" ${v===val?"selected":""}>${txt}</option>`;
+    return `<div class="row" style="gap:8px;align-items:center;flex-wrap:wrap"><label class="hint" style="min-width:8.5em" for="mu-${mo}">${MOMENTS[mo]}</label>
+      <select id="mu-${mo}" class="inp" style="flex:1;min-width:12em" data-amb="music${mo[0].toUpperCase()+mo.slice(1)}">
+        ${opt("auto","🎲 A l’atzar (recomanat)")}
+        <optgroup label="Músiques del joc">${Object.entries(TRACKS).filter(([,t])=>t.mo===mo).map(([k,t])=>opt(k,t.name)).join("")}</optgroup>
+        ${SONGS.length?`<optgroup label="Les meves cançons">${SONGS.map(s=>opt("song:"+s.id, esc(s.name))).join("")}</optgroup>`:""}
+        ${String(v).startsWith("song:") && !SONGS.some(s=>"song:"+s.id===v)?`<option value="${esc(v)}" selected>Cançó esborrada (no sonarà)</option>`:""}
+        ${opt("none","Sense música")}</select>
+      <button class="btn small" data-action="listen" data-v="${mo}">▶ Escoltar</button></div>`; };
+  return `<div class="field"><span class="label">Música</span>
+      <p class="hint">Si ho deixes a l’atzar, a cada partida sona una música diferent: una a l’entrada, una a cada pregunta i una al podi.</p>
+      ${Object.keys(MOMENTS).map(sel).join("")}
+      <div class="row" style="gap:8px"><button class="btn small ghost" data-action="stopmusic">Parar</button>
         <label class="btn small">Pujar cançó<input type="file" accept="audio/*,.mp3,.m4a" hidden data-upload="song"></label></div>
-      ${String(c.music).startsWith("song:") && SONGS.some(s=>"song:"+s.id===c.music)?`<div class="row" style="gap:8px"><label class="hint" for="mstart">Començar al segon</label><input id="mstart" class="inp" type="number" min="0" step="1" style="width:90px" data-amb="musicStart" value="${+c.musicStart||0}">
-        <button class="btn small ghost danger" data-action="delsong" data-v="${esc(c.music.slice(5))}">Esborrar la cançó</button></div>`:""}
-      <p class="hint">Puja un mp3 o m4a de fins a 10 MB. Les teves cançons sonen a la pantalla de classe; als dispositius dels alumnes no sona res per no fer soroll.</p></div>`:""}`;
+      ${songs.length && SONGS.some(s=>songs.includes("song:"+s.id))?`<div class="row" style="gap:8px"><label class="hint" for="mstart">Les meves cançons comencen al segon</label><input id="mstart" class="inp" type="number" min="0" step="1" style="width:90px" data-amb="musicStart" value="${+c.musicStart||0}">
+        ${[...new Set(songs)].filter(v=>SONGS.some(s=>"song:"+s.id===v)).map(v=>`<button class="btn small ghost danger" data-action="delsong" data-v="${esc(v.slice(5))}">Esborrar «${esc(SONGS.find(s=>"song:"+s.id===v).name)}»</button>`).join("")}</div>`:""}
+      <p class="hint">Puja un mp3 o m4a de fins a 10 MB. La música sona a la pantalla de classe; als dispositius dels alumnes no sona res per no fer soroll.</p></div>`;
 }
 function ambPreviewInner(c){
   const t = THEMES[c.palette] || THEMES.pizarra;
