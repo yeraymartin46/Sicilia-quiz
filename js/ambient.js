@@ -115,7 +115,10 @@ const COSTUMES = {
   dino:{name:"Dinosaure", back:"spikes", tail:true},
   bruja:{name:"Bruixa", hat:"witch", prop:"pumpkin"},
   cienti:{name:"Científica", pattern:"coat", hat:"goggles", prop:"flask"},
-  pirata:{name:"Pirata", hat:"pirate", pattern:"stripes", prop:"sword"}
+  pirata:{name:"Pirata", hat:"pirate", pattern:"stripes", prop:"sword"},
+  guerrer:{name:"Superguerrer", aura:true, noShades:true},
+  pancarta:{name:"Pancarta", banner:"#yotambiénsoyveocuris"},
+  streamer:{name:"Streamer", hat:"headset", prop:"pc"}
 };
 const ANIMS = {bounce:"Saltar", float:"Surar", wave:"Saludar", dance:"Ballar", moon:"Moonwalk", flip:"Tombarella", jelly:"Gelatina", kick:"Puntada de karate", breakdance:"Break dance", guitar:"Guitarra elèctrica", spin:"Baldufa", sixseven:"Six seven"};
 /* Banc de pinyes animades: durant la partida, a cada pregunta surt una combinació (disfressa + animació) a l'atzar. */
@@ -165,9 +168,11 @@ function pShoe(x, y, flip, col){ return `<g transform="translate(${x} ${y}) scal
 function mascotSVG(key, o={}){
   const c = COSTUMES[key] || COSTUMES.base, id = "mc"+(++MID), OL = P_OL;
   const hero = !!c.hero, sad = o.mood==="sad";
-  const shades = !hero && !sad && !["mask","goggles","pirate"].includes(c.hat);
+  const shades = !hero && !sad && !c.noShades && !["mask","goggles","pirate"].includes(c.hat);
   let back = "", pat = "", front = "", prop = "", face = "";
   if(hero) back += `<path d="M52 104 Q10 180 6 254 Q40 240 62 256 L100 236 L138 256 Q160 240 194 254 Q190 180 148 104Z" fill="#c8202b" stroke="${OL}" stroke-width="5" stroke-linejoin="round"/><path d="M40 200 Q50 230 54 250 M160 200 Q150 230 146 250" stroke="#8e121b" stroke-width="4" fill="none"/>`;
+  if(c.aura){ let pts=[]; for(let i=0;i<=24;i++){ const a=Math.PI*2*i/24, r=(i%2?112:150), x=100+Math.sin(a)*r*.85, y=150-Math.cos(a)*r; pts.push(x.toFixed(1)+","+y.toFixed(1)); }
+    back += `<g class="aura"><polygon points="${pts.join(" ")}" fill="#ffc81e" opacity=".9"/><polygon points="${pts.join(" ")}" fill="#fff3a0" opacity=".95" transform="translate(100 150) scale(.78) translate(-100 -150)"/></g>`; }
   if(c.tail) back += `<path d="M50 200 Q-4 216 -18 168 Q12 196 54 180Z" fill="#66bb6a" stroke="${OL}" stroke-width="4.5" stroke-linejoin="round"/>`;
   if(c.back==="spikes"){ back += `<g fill="#ff8f3c" stroke="${OL}" stroke-width="4" stroke-linejoin="round">`; [160,128,52,20].forEach(a=>{ const r=a*Math.PI/180, x=100+62*Math.cos(r), y=150-80*Math.sin(r), tx=100+96*Math.cos(r), ty=150-112*Math.sin(r), px=-Math.sin(r)*16, py=-Math.cos(r)*16;
     back += `<polygon points="${(x+px).toFixed(1)},${(y+py).toFixed(1)} ${tx.toFixed(1)},${ty.toFixed(1)} ${(x-px).toFixed(1)},${(y-py).toFixed(1)}"/>`; }); back += `</g>`; }
@@ -190,6 +195,7 @@ function mascotSVG(key, o={}){
   if(c.hat==="mask") front += `<line x1="30" y1="124" x2="50" y2="124" stroke="#263238" stroke-width="6"/><line x1="150" y1="124" x2="170" y2="124" stroke="#263238" stroke-width="6"/><rect x="46" y="102" width="108" height="46" rx="22" fill="rgba(160,225,255,.35)" stroke="#ff8a00" stroke-width="6"/><path d="M156 114 Q184 110 180 60" stroke="#ffd23f" stroke-width="9" fill="none" stroke-linecap="round"/>`;
   if(c.hat==="witch") front += `<g stroke="${OL}" stroke-width="4" stroke-linejoin="round"><path d="M60 82 L92 4 Q102 -4 112 8 L142 82Z" fill="#2b2140"/><ellipse cx="100" cy="82" rx="82" ry="13" fill="#2b2140"/></g><rect x="64" y="66" width="76" height="10" fill="#ff8f3c"/>`;
   if(c.hat==="pirate") front += `<path d="M40 112 L150 104" stroke="${OL}" stroke-width="4"/><path d="M54 112 q16 -6 34 2 q2 22 -16 24 q-18 0 -18 -26z" fill="#16181f" stroke="${OL}" stroke-width="4" stroke-linejoin="round"/><g stroke="${OL}" stroke-width="4.5" stroke-linejoin="round"><path d="M22 82 Q40 30 100 40 Q160 30 178 82 Q140 64 100 72 Q60 64 22 82Z" fill="#20222c"/><path d="M22 82 Q100 56 178 82" fill="none" stroke="#ffd23f" stroke-width="4"/></g><g transform="translate(100 56)"><circle cy="-2" r="8" fill="#fff"/><rect x="-5" y="4" width="10" height="5" fill="#fff"/><circle cx="-3" cy="-3" r="2" fill="#20222c"/><circle cx="3" cy="-3" r="2" fill="#20222c"/><path d="M-12 12 L12 -14 M-12 -14 L12 12" stroke="#fff" stroke-width="3"/></g>`;
+  if(c.hat==="headset") front += `<g stroke="${OL}" stroke-width="4.5" stroke-linejoin="round"><path d="M30 140 Q26 52 100 50 Q174 52 170 140" fill="none" stroke="#20222c" stroke-width="10"/><path d="M30 140 Q26 52 100 50 Q174 52 170 140" fill="none" stroke="#3a3f52" stroke-width="4"/><rect x="16" y="118" width="26" height="42" rx="11" fill="#7c4dff"/><rect x="158" y="118" width="26" height="42" rx="11" fill="#7c4dff"/><path d="M28 156 Q40 186 66 176" fill="none" stroke="#20222c" stroke-width="5"/><circle cx="70" cy="175" r="7" fill="#20222c"/></g>`;
   if(c.hat==="goggles") front += `<line x1="30" y1="124" x2="52" y2="124" stroke="#5b6b82" stroke-width="6"/><line x1="148" y1="124" x2="170" y2="124" stroke="#5b6b82" stroke-width="6"/><g fill="rgba(200,240,255,.35)" stroke="#5b6b82" stroke-width="6"><circle cx="74" cy="126" r="24"/><circle cx="128" cy="124" r="24"/></g>`;
   if(c.prop==="ball") prop = `<g class="prop-ball"><circle cx="196" cy="262" r="20" fill="#ffffff" stroke="${OL}" stroke-width="3.5"/><polygon points="196,252 205,258 202,268 190,268 187,258" fill="${OL}"/></g>`;
   if(c.prop==="star") prop = `<polygon class="prop-ball" points="${starPts(200,40,20,9)}" fill="#ffd23f" stroke="${OL}" stroke-width="3"/>`;
@@ -197,6 +203,8 @@ function mascotSVG(key, o={}){
   if(c.prop==="bubbles") prop = `<g class="prop-ball" fill="rgba(255,255,255,.25)" stroke="#ffffff" stroke-width="2.5"><circle cx="186" cy="44" r="9"/><circle cx="196" cy="22" r="6"/><circle cx="184" cy="4" r="4"/></g>`;
   if(c.prop==="pumpkin") prop = `<g stroke="${OL}" stroke-width="3"><rect x="196" y="236" width="7" height="12" rx="2" fill="#3f8f44"/><ellipse cx="200" cy="264" rx="25" ry="19" fill="#ff8f1f"/></g><path d="M190 260 l5 -5 l5 5z M205 260 l5 -5 l5 5z M190 270 q10 8 20 0" fill="#3a1424" stroke="#3a1424" stroke-width="2"/>`;
   if(c.prop==="sword") prop = `<g stroke="${OL}" stroke-width="3.5" stroke-linejoin="round"><path d="M186 82 Q214 40 236 -6 Q226 40 196 90Z" fill="#dfe6ef"/><path d="M174 86 Q190 70 208 92" fill="none" stroke="#ffc23d" stroke-width="6"/></g>`;
+  if(c.prop==="pc") prop = `<g stroke="${OL}" stroke-width="4" stroke-linejoin="round"><rect x="158" y="176" width="96" height="66" rx="6" fill="#20222c"/><rect x="166" y="184" width="80" height="50" rx="3" fill="#2f7bff"/><path d="M176 224 l14 -18 l10 12 l8 -8 l16 14z" fill="#7bea9c" stroke-width="2.5"/><rect x="196" y="242" width="20" height="16" fill="#3a3f52"/><rect x="176" y="258" width="60" height="8" rx="3" fill="#3a3f52"/></g><g><rect x="214" y="168" width="44" height="18" rx="5" fill="#e53935" stroke="${OL}" stroke-width="3"/><text x="236" y="182" text-anchor="middle" font-family="Arial,sans-serif" font-weight="900" font-size="13" fill="#fff">LIVE</text></g>`;
+  if(c.banner) prop = `<g stroke="${OL}" stroke-linejoin="round"><rect x="-38" y="196" width="10" height="92" fill="#b07a3c" stroke-width="3.5"/><rect x="228" y="196" width="10" height="92" fill="#b07a3c" stroke-width="3.5"/><path d="M-30 214 Q100 228 230 214 L230 276 Q100 290 -30 276Z" fill="#fff8e1" stroke-width="4.5"/></g><text x="100" y="260" text-anchor="middle" font-family="'Alfa Slab One',serif" font-size="28" fill="#7c4dff" textLength="244" lengthAdjust="spacingAndGlyphs">${esc(c.banner)}</text>`;
   if(c.prop==="flask") prop = `<g><path d="M200 196 h16 v20 l18 34 q3 8 -6 8 h-40 q-9 0 -6 -8 l18 -34z" fill="rgba(220,240,255,.85)" stroke="${OL}" stroke-width="3"/><path d="M189 238 h38 l7 12 q2 6 -5 6 h-42 q-7 0 -5 -6z" fill="#3cd17a"/></g>`;
   const trophy = o.trophy ? `<g transform="translate(14 200)"><path d="M-20 -34 h40 v12 q0 22 -20 24 q-20 -2 -20 -24z" fill="#ffc23d" stroke="${OL}" stroke-width="3"/><rect x="-5" y="2" width="10" height="10" fill="#e0a21b"/><rect x="-15" y="12" width="30" height="7" rx="2" fill="#c98a12" stroke="${OL}" stroke-width="2"/></g>` : "";
   const shoe = hero ? "#c8202b" : "#1f5eff";
@@ -205,13 +213,14 @@ function mascotSVG(key, o={}){
   const armR = guitar
     ? `<g class="arm-r arm-strum">${pHose("M158 152 Q170 186 140 200")}${pGlove(134,204,120)}</g>`
     : six ? `<g class="arm-six arm-six-r">${pHose("M158 156 Q186 176 204 160")}${pGlove(210,152,170)}</g>`
+    : c.banner && !o.point ? `<g class="arm-r">${pHose("M158 152 Q200 170 226 214")}${pGlove(232,222,250)}</g>`
     : o.point
     ? `<g class="arm-r arm-pt">${pHose("M158 150 Q182 142 206 118")}<g transform="translate(206 118) rotate(-12)">${pPointer()}</g></g>`
     : `<g class="arm-r">${pHose("M158 152 Q186 132 190 98")}${pGlove(192,90,200)}</g>`;
   return `<svg viewBox="-50 -40 300 340" role="img" aria-label="Mascota: pinya${c.hero?" superheroi":key==="base"?"":" — "+esc(c.name)}"><defs><radialGradient id="g${id}" cx=".38" cy=".35" r=".75"><stop offset="0" stop-color="#ffd25a"/><stop offset=".6" stop-color="#f3a62a"/><stop offset="1" stop-color="#d1741a"/></radialGradient><clipPath id="${id}"><path d="${P_BODY}"/></clipPath></defs>
     ${back}<g class="leg leg-l">${pHose("M84 226 Q76 254 62 270")}${pShoe(52,280,o.anim==="moon"?1:-1,shoe)}</g><g class="leg leg-r">${pHose("M116 226 Q124 254 138 270")}${pShoe(148,280,1,shoe)}</g>
-    <g class="crown">${pCrown()}</g><path d="${P_BODY}" fill="url(#g${id})"/><g clip-path="url(#${id})">${pSkin()}${pat}</g><path d="${P_BODY}" fill="none" stroke="${OL}" stroke-width="6"/>
-    ${guitar ? "" : six ? `<g class="arm-six arm-six-l">${pHose("M42 160 Q14 180 -4 164")}${pGlove(-10,156,190)}</g>` : `<g class="arm-l">${pHose("M42 160 Q20 186 44 204")}${pGlove(50,206,30)}</g>`}
+    <g class="crown${c.aura?" gold":""}">${pCrown()}</g><path d="${P_BODY}" fill="url(#g${id})"/><g clip-path="url(#${id})">${pSkin()}${pat}</g><path d="${P_BODY}" fill="none" stroke="${OL}" stroke-width="6"/>
+    ${guitar ? "" : six ? `<g class="arm-six arm-six-l">${pHose("M42 160 Q14 180 -4 164")}${pGlove(-10,156,190)}</g>` : c.banner ? `<g class="arm-l">${pHose("M42 160 Q0 170 -26 214")}${pGlove(-32,222,110)}</g>` : `<g class="arm-l">${pHose("M42 160 Q20 186 44 204")}${pGlove(50,206,30)}</g>`}
     ${face}${front}${gtr}${guitar ? `<g class="arm-l">${pHose("M42 160 Q26 176 26 152")}${pGlove(26,146,-60)}</g>` : ""}${armR}${guitar || six ? "" : prop}${trophy}</svg>`;
 }
 function mascotHTML(c, o={}){
