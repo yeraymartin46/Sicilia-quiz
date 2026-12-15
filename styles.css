@@ -250,10 +250,6 @@ button.answer:hover{transform:translateY(-2px)}
 .mascot .arm-six{animation:mSix .7s ease-in-out infinite}
 .mascot .arm-six-r{animation-delay:-.35s}
 @keyframes mSix{0%,100%{transform:translateY(-12px)}50%{transform:translateY(12px)}}
-/* Superguerrer: aura d'energia i corona daurada */
-.mascot .aura{transform-box:fill-box;transform-origin:50% 60%;animation:mAura .35s ease-in-out infinite alternate}
-@keyframes mAura{from{transform:scale(.96);opacity:.75}to{transform:scale(1.05);opacity:1}}
-.mascot .crown.gold{filter:sepia(1) saturate(5) hue-rotate(5deg) brightness(1.25) drop-shadow(0 0 6px #ffe25a)}
 @media (prefers-reduced-motion:reduce){.mascot,.mascot *,.fx span{animation:none!important}}
 .bubble{background:#ffffff;color:#1b1b2b;border-radius:18px;padding:10px 16px;font-family:var(--font-display);font-weight:800;font-size:1.1rem;position:relative;box-shadow:0 6px 18px rgba(0,0,0,.2);max-width:260px;text-align:center;text-wrap:balance}
 .bubble::after{content:"";position:absolute;left:50%;bottom:-9px;margin-left:-9px;border:9px solid transparent;border-bottom:0;border-top-color:#ffffff}
