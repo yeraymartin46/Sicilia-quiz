@@ -145,7 +145,8 @@ const COSTUMES = {
   cienti:{name:"Científica", pattern:"coat", hat:"goggles", prop:"flask"},
   pirata:{name:"Pirata", hat:"pirate", pattern:"stripes", prop:"sword"},
   pancarta:{name:"Pancarta", banner:"#yotambiénsoyveocuris"},
-  streamer:{name:"Streamer", hat:"headset", prop:"pc"}
+  streamer:{name:"Streamer", hat:"headset", prop:"pc"},
+  afro:{name:"Afro Aitorpinya", hair:"afro", pattern:"tee", tee:"Aitorpinya", shades:"star"}
 };
 const ANIMS = {bounce:"Saltar", float:"Surar", wave:"Saludar", dance:"Ballar", moon:"Moonwalk", flip:"Tombarella", jelly:"Gelatina", kick:"Puntada de karate", breakdance:"Break dance", guitar:"Guitarra elèctrica", spin:"Baldufa", sixseven:"Six seven"};
 /* Banc de pinyes animades: durant la partida, a cada pregunta surt una combinació (disfressa + animació) a l'atzar. */
@@ -192,6 +193,23 @@ function pSkin(){
 function pGlove(x, y, rot){ return `<g transform="translate(${x} ${y}) rotate(${rot})"><circle r="15" fill="#fff" stroke="${P_OL}" stroke-width="4.5"/><path d="M-6 -6 q4 4 0 10 M2 -8 q4 5 0 11" stroke="${P_OL}" stroke-width="3" fill="none" stroke-linecap="round"/><rect x="-12" y="11" width="24" height="7" rx="3" fill="#fff" stroke="${P_OL}" stroke-width="4"/></g>`; }
 function pPointer(){ return `<g stroke="${P_OL}" stroke-width="4.5" stroke-linejoin="round" stroke-linecap="round"><rect x="-6" y="-11" width="10" height="22" rx="4" fill="#fff"/><path d="M2 -12 Q22 -16 26 -6 L50 -8 Q58 -7 58 0 Q58 6 50 6 L28 7 Q30 18 16 18 Q2 18 2 8Z" fill="#fff"/><path d="M18 -4 Q30 -6 30 2 Q30 8 20 8" fill="none" stroke-width="3"/><path d="M12 12 Q20 14 24 12" fill="none" stroke-width="3"/></g>`; }
 function pShoe(x, y, flip, col){ return `<g transform="translate(${x} ${y}) scale(${flip} 1)" stroke="${P_OL}" stroke-width="4.5" stroke-linejoin="round"><path d="M-14 -10 Q-16 -22 -4 -22 Q8 -20 10 -10 Q32 -8 34 6 L-18 6 Q-22 -2 -14 -10Z" fill="${col}"/><path d="M-20 6 H36 Q38 14 30 14 H-16 Q-22 14 -20 6Z" fill="#fff"/><path d="M0 -14 l6 4 M4 -18 l6 4" stroke="#fff" stroke-width="3"/></g>`; }
+/* Afro: núvol gegant de rínxols negres (darrere la pinya) i serrell arrissat (davant, retallat al cos). */
+function afroCloud(cx, cy, rx, ry, n, seed){
+  const R = rng(seed), f=v=>v.toFixed(1), pts=[];
+  for(let i=0;i<n;i++){ const a=i/n*Math.PI*2+(R()-.5)*.12, k=1+(R()-.5)*.08; pts.push([cx+rx*k*Math.cos(a), cy+ry*k*Math.sin(a)]); }
+  let d = `M${f(pts[0][0])} ${f(pts[0][1])}`;
+  for(let i=1;i<=n;i++){ const p=pts[i%n], q=pts[i-1], r=Math.hypot(p[0]-q[0],p[1]-q[1])*.58; d += ` A${f(r)} ${f(r)} 0 0 1 ${f(p[0])} ${f(p[1])}`; }
+  let curls = `<g fill="none" stroke="#352d40" stroke-width="3.5" stroke-linecap="round">`;
+  for(let i=0;i<70;i++){ const a=R()*Math.PI*2, r=Math.sqrt(R())*.86, x=cx+rx*r*Math.cos(a), y=cy+ry*r*Math.sin(a), z=7+R()*7, rot=R()*360;
+    curls += `<path transform="translate(${f(x)} ${f(y)}) rotate(${f(rot)})" d="M${f(-z)} 0 a${f(z)} ${f(z)} 0 1 1 ${f(z)} ${f(z*.9)} a${f(z*.5)} ${f(z*.5)} 0 1 1 ${f(-z*.3)} ${f(-z*.8)}"/>`; }
+  return `<path d="${d}Z" fill="#141117" stroke="${P_OL}" stroke-width="6" stroke-linejoin="round"/>${curls}</g><path d="M${f(cx-rx*.62)} ${f(cy-ry*.35)} Q${f(cx-rx*.35)} ${f(cy-ry*.78)} ${f(cx+rx*.05)} ${f(cy-ry*.82)}" stroke="#6b6378" stroke-width="9" fill="none" stroke-linecap="round" opacity=".55"/>`;
+}
+function afroFringe(x0, x1, y, seed){
+  const R=rng(seed), f=v=>v.toFixed(1), n=8, w=(x1-x0)/n; let d=`M${x0-6} ${y-40} L${x0} ${y}`;
+  for(let i=0;i<n;i++) d += ` A${f(w*.62)} ${f(w*.62)} 0 0 0 ${f(x0+w*(i+1))} ${f(y+(R()-.5)*6)}`;
+  return `<path d="${d} L${x1+6} ${y-40}Z" fill="#141117" stroke="${P_OL}" stroke-width="5" stroke-linejoin="round"/>`;
+}
+let P_AFRO = "";
 function mascotSVG(key, o={}){
   const c = COSTUMES[key] || COSTUMES.base, id = "mc"+(++MID), OL = P_OL;
   const hero = !!c.hero, sad = o.mood==="sad";
@@ -205,15 +223,17 @@ function mascotSVG(key, o={}){
   if(c.pattern==="suit") pat = `<rect x="0" y="172" width="200" height="80" fill="#e3e9f2"/><line x1="0" y1="172" x2="200" y2="172" stroke="${OL}" stroke-width="4"/><rect x="76" y="184" width="48" height="26" rx="5" fill="#8a99b3" stroke="${OL}" stroke-width="3"/><circle cx="88" cy="197" r="4" fill="#ff5a5a"/><circle cx="100" cy="197" r="4" fill="#ffd23f"/><circle cx="112" cy="197" r="4" fill="#3cc488"/>`;
   if(c.pattern==="coat") pat = `<rect x="0" y="170" width="200" height="80" fill="#ffffff"/><path d="M0 170 H82 L100 200 L118 170 H200" fill="none" stroke="${OL}" stroke-width="4"/><line x1="100" y1="200" x2="100" y2="240" stroke="#9aa7bb" stroke-width="3"/><rect x="124" y="186" width="20" height="16" rx="3" fill="none" stroke="#9aa7bb" stroke-width="3"/>`;
   if(c.pattern==="stripes") pat = `<rect x="0" y="174" width="200" height="80" fill="#ffffff"/><g fill="#c8202b"><rect x="0" y="186" width="200" height="10"/><rect x="0" y="206" width="200" height="10"/><rect x="0" y="226" width="200" height="10"/></g><line x1="0" y1="174" x2="200" y2="174" stroke="${OL}" stroke-width="4"/>`;
+  if(c.pattern==="tee") pat = `<path d="M0 194 H80 Q100 206 120 194 H200 V252 H0Z" fill="#7c4dff"/><path d="M0 194 H80 Q100 206 120 194 H200" fill="none" stroke="${OL}" stroke-width="4"/><text x="100" y="221" text-anchor="middle" font-family="'Alfa Slab One',serif" font-size="16" fill="#fff" stroke="${OL}" stroke-width="1.2" paint-order="stroke" textLength="76" lengthAdjust="spacingAndGlyphs">${esc(c.tee)}</text>`;
   if(c.band) pat += `<rect x="20" y="88" width="160" height="14" fill="${c.band}"/><path d="M20 88 H180 M20 102 H180" stroke="${OL}" stroke-width="3.5"/>`;
   /* cara */
   const brows = `<path d="M50 102 q18 -16 40 -8 M112 96 q22 -8 40 6" stroke="${OL}" stroke-width="6" fill="none" stroke-linecap="round"/>`;
-  if(shades) face += `<g stroke="${OL}" stroke-width="4.5" stroke-linejoin="round" transform="rotate(-5 100 124)"><path d="M42 116 H158" stroke-width="6"/><path d="M46 114 h48 q0 30 -24 30 q-26 0 -24 -30z" fill="#1b1f29"/><path d="M106 114 h48 q2 30 -24 30 q-24 0 -24 -30z" fill="#1b1f29"/></g><g stroke="#ffffff" stroke-width="4" stroke-linecap="round" opacity=".7" transform="rotate(-5 100 124)"><path d="M56 122 l10 -6 M62 132 l18 -12 M116 122 l10 -6 M122 132 l18 -12"/></g>`+brows;
+  if(shades && c.shades==="star") face += `<g transform="rotate(-5 100 124)" stroke-linejoin="round"><path d="M98 122 Q103 114 108 122" stroke="${OL}" stroke-width="5" fill="none"/><path d="M42 118 L50 120 M158 116 L150 118" stroke="${OL}" stroke-width="5"/><g fill="#1b1f29" stroke="#ffd23f" stroke-width="5"><polygon points="${starPts(74,126,31,15)}"/><polygon points="${starPts(128,124,31,15)}"/></g><g fill="none" stroke="${OL}" stroke-width="2"><polygon points="${starPts(74,126,34,17)}"/><polygon points="${starPts(128,124,34,17)}"/></g><path d="M66 122 l8 -6 M120 120 l8 -6" stroke="#fff" stroke-width="3.5" stroke-linecap="round" opacity=".75"/></g>`;
+  else if(shades) face += `<g stroke="${OL}" stroke-width="4.5" stroke-linejoin="round" transform="rotate(-5 100 124)"><path d="M42 116 H158" stroke-width="6"/><path d="M46 114 h48 q0 30 -24 30 q-26 0 -24 -30z" fill="#1b1f29"/><path d="M106 114 h48 q2 30 -24 30 q-24 0 -24 -30z" fill="#1b1f29"/></g><g stroke="#ffffff" stroke-width="4" stroke-linecap="round" opacity=".7" transform="rotate(-5 100 124)"><path d="M56 122 l10 -6 M62 132 l18 -12 M116 122 l10 -6 M122 132 l18 -12"/></g>`+brows;
   else if(hero) face += `<path d="M30 112 Q60 96 100 108 Q140 96 170 112 L164 128 Q150 150 122 146 Q108 140 100 132 Q92 140 78 146 Q50 150 36 128Z" fill="#16181f" stroke="${OL}" stroke-width="4.5" stroke-linejoin="round"/><path d="M28 112 l-22 -8 l8 16z" fill="#16181f" stroke="${OL}" stroke-width="4"/><path d="M58 124 Q72 114 88 126 Q74 134 58 124Z M142 124 Q128 114 112 126 Q126 134 142 124Z" fill="#fff"/><path d="M50 106 L92 116 M150 102 L110 116" stroke="${OL}" stroke-width="7" stroke-linecap="round"/>`;
   else face += `<g stroke="${OL}" stroke-width="4"><path d="M54 126 Q72 108 92 126 Q72 140 54 126Z" fill="#fff"/><path d="M108 124 Q128 106 148 124 Q128 138 108 124Z" fill="#fff"/></g><circle cx="76" cy="126" r="7" fill="${OL}"/><circle cx="130" cy="124" r="7" fill="${OL}"/>`+(sad?`<path d="M54 106 q18 -10 36 6 M112 112 q18 -16 36 -6" stroke="${OL}" stroke-width="6" fill="none" stroke-linecap="round"/>`:brows);
   if(sad) face += `<path d="M78 180 Q100 160 124 178" stroke="${OL}" stroke-width="6" fill="none" stroke-linecap="round"/>`;
   else if(hero) face += `<path d="M80 166 Q104 174 124 158" stroke="${OL}" stroke-width="6" fill="none" stroke-linecap="round"/><path d="M122 154 q6 4 6 10" stroke="${OL}" stroke-width="4" fill="none" stroke-linecap="round"/>`;
-  else face += `<path d="M66 158 Q100 160 136 150 Q132 196 98 196 Q70 194 66 158Z" fill="#4a1410" stroke="${OL}" stroke-width="5" stroke-linejoin="round"/><path d="M70 160 Q100 161 132 153 L130 164 Q100 170 72 168Z" fill="#fff"/><path d="M84 186 Q100 176 116 186 Q100 196 84 186Z" fill="#e8505b"/><path d="M58 150 q8 -6 12 6 M134 146 q10 -6 10 6" stroke="${OL}" stroke-width="4" fill="none" stroke-linecap="round"/>`;
+  else face += `<g class="mouth"><path d="M66 158 Q100 160 136 150 Q132 196 98 196 Q70 194 66 158Z" fill="#4a1410" stroke="${OL}" stroke-width="5" stroke-linejoin="round"/><path d="M70 160 Q100 161 132 153 L130 164 Q100 170 72 168Z" fill="#fff"/><path d="M84 186 Q100 176 116 186 Q100 196 84 186Z" fill="#e8505b"/></g><path d="M58 150 q8 -6 12 6 M134 146 q10 -6 10 6" stroke="${OL}" stroke-width="4" fill="none" stroke-linecap="round"/>`;
   if(hero) front += `<g stroke="${OL}" stroke-width="4" stroke-linejoin="round"><path d="M76 180 h48 l-6 24 l-18 12 l-18 -12z" fill="#ffd23f"/></g><path d="M108 188 q-8 -6 -16 0 q-4 6 8 8 q12 2 8 9 q-8 6 -16 0" stroke="#c8202b" stroke-width="5" fill="none" stroke-linecap="round"/>`;
   if(c.hat==="helmet") front += `<circle cx="100" cy="146" r="104" fill="rgba(190,225,255,.18)" stroke="#d9e8ff" stroke-width="6"/><path d="M40 100 Q60 60 104 46" stroke="#ffffff" stroke-width="7" fill="none" opacity=".7" stroke-linecap="round"/>`;
   if(c.hat==="safari") front += `<g stroke="${OL}" stroke-width="4" stroke-linejoin="round"><path d="M54 84 Q100 14 146 84Z" fill="#d8b47a"/><ellipse cx="100" cy="84" rx="84" ry="14" fill="#c49a5a"/></g><rect x="58" y="70" width="84" height="9" fill="#6b4a22"/>`;
@@ -241,15 +261,16 @@ function mascotSVG(key, o={}){
     : c.banner && !o.point ? `<g class="arm-r">${pHose("M158 152 Q214 160 254 206")}${pGlove(262,214,250)}</g>`
     : o.point
     ? `<g class="arm-r arm-pt">${pHose("M158 150 Q182 142 206 118")}<g transform="translate(206 118) rotate(-12)">${pPointer()}</g></g>`
+    : c.hair ? `<g class="arm-r">${pHose("M158 160 Q186 170 182 192")}${pGlove(182,198,-20)}</g>`
     : `<g class="arm-r">${pHose("M158 152 Q186 132 190 98")}${pGlove(192,90,200)}</g>`;
-  return `<svg viewBox="-50 -40 300 340" role="img" aria-label="Mascota: pinya${c.hero?" superheroi":key==="base"?"":" — "+esc(c.name)}"><defs><radialGradient id="g${id}" cx=".38" cy=".35" r=".75"><stop offset="0" stop-color="#ffd25a"/><stop offset=".6" stop-color="#f3a62a"/><stop offset="1" stop-color="#d1741a"/></radialGradient><clipPath id="${id}"><path d="${P_BODY}"/></clipPath></defs>
+  return `<svg viewBox="${c.hair?"-60 -120 320 420":"-50 -40 300 340"}" role="img" aria-label="Mascota: pinya${c.hero?" superheroi":key==="base"?"":" — "+esc(c.name)}"><defs><radialGradient id="g${id}" cx=".38" cy=".35" r=".75"><stop offset="0" stop-color="#ffd25a"/><stop offset=".6" stop-color="#f3a62a"/><stop offset="1" stop-color="#d1741a"/></radialGradient><clipPath id="${id}"><path d="${P_BODY}"/></clipPath></defs>
     ${back}<g class="leg leg-l">${pHose("M84 226 Q76 254 62 270")}${pShoe(52,280,o.anim==="moon"?1:-1,shoe)}</g><g class="leg leg-r">${pHose("M116 226 Q124 254 138 270")}${pShoe(148,280,1,shoe)}</g>
-    <g class="crown">${pCrown()}</g><path d="${P_BODY}" fill="url(#g${id})"/><g clip-path="url(#${id})">${pSkin()}${pat}</g><path d="${P_BODY}" fill="none" stroke="${OL}" stroke-width="6"/>
-    ${guitar ? "" : six ? `<g class="arm-six arm-six-l">${pHose("M42 160 Q14 180 -4 164")}${pGlove(-10,156,190)}</g>` : c.banner ? `<g class="arm-l">${pHose("M42 160 Q-14 160 -54 206")}${pGlove(-62,214,110)}</g>` : `<g class="arm-l">${pHose("M42 160 Q20 186 44 204")}${pGlove(50,206,30)}</g>`}
+    ${c.hair ? `<g class="afro">${P_AFRO || (P_AFRO = afroCloud(100,34,128,112,15,7))}</g>` : `<g class="crown">${pCrown()}</g>`}<path d="${P_BODY}" fill="url(#g${id})"/><g clip-path="url(#${id})">${pSkin()}${pat}${c.hair ? afroFringe(30,170,92,3) : ""}</g><path d="${P_BODY}" fill="none" stroke="${OL}" stroke-width="6"/>
+    ${guitar ? "" : six ? `<g class="arm-six arm-six-l">${pHose("M42 160 Q14 180 -4 164")}${pGlove(-10,156,190)}</g>` : c.hair ? `<g class="arm-l">${pHose("M42 160 Q14 170 18 192")}${pGlove(18,198,20)}</g>` : c.banner ? `<g class="arm-l">${pHose("M42 160 Q-14 160 -54 206")}${pGlove(-62,214,110)}</g>` : `<g class="arm-l">${pHose("M42 160 Q20 186 44 204")}${pGlove(50,206,30)}</g>`}
     ${face}${front}${gtr}${guitar ? `<g class="arm-l">${pHose("M42 160 Q26 176 26 152")}${pGlove(26,146,-60)}</g>` : ""}${armR}${guitar || six ? "" : prop}${trophy}</svg>`;
 }
 function mascotHTML(c, o={}){
-  const anim = o.anim || c.anim || "bounce";
+  const anim = o.point ? "point" : o.anim || c.anim || "bounce"; /* la que assenyala no es mou sencera: només el braç i el somriure */
   const inner = c.costume==="own" && c.mascotImg ? imgTag(c.mascotImg, 'alt="Mascota"') : mascotSVG(c.costume, {...o, anim});
   return `<div class="mascot m-${anim}${o.point?" m-point":""}" style="--ms:${o.size||"160px"}">${inner}</div>`;
 }
