@@ -1054,7 +1054,7 @@ let G = null;
 function openStage(custom){
   const st = $("#stage");
   st.className = "t-" + (custom.palette||"pizarra"); st.hidden = false; document.body.style.overflow = "hidden";
-  st.innerHTML = `<div id="sbg">${sceneHTML(custom)}<div class="veil" id="veil" style="opacity:.2"></div>${particlesHTML(custom,16)}</div><div id="sct"></div>`;
+  st.innerHTML = `<div id="sbg">${sceneHTML(custom)}<div class="veil" id="veil" style="opacity:.2"></div>${particlesHTML(custom,16)}</div><div id="sct"></div><div id="reqs"></div>`;
   if(G && G.mode!=="player"){ G.track = {}; Music.preload(Object.keys(MOMENTS).map(mo=>{ const v = musicChoice(custom, mo); return v==="auto" ? (G.track["next_"+mo] = pickTrack(mo)) : v; })); }
   if(G && G.mode==="host") playMoment("lobby");
 }
@@ -1122,12 +1122,32 @@ async function hostStart(quiz, exam=false){
   G = {mode:"host", exam, code, quiz, pub:play.pub, keys:play.keys, title:quiz.title, total:quiz.questions.length, graded, custom:quiz.custom, grupo, players:{}, qi:-1, phase:"lobby", unsubs:[], log:{}};
   openStage(quiz.custom); veil(.4); paintLobby();
   G.unsubs.push(FB.watchColl(`games/${code}/players`, null, docs=>{
-    docs.forEach(d=>{ if(!G.players[d.id]) G.players[d.id] = {uid:d.id, nick:d.nick, score:0, correct:0}; G.players[d.id].fsOut = d.fsOut||0; });
+    docs.forEach(d=>{ if(!G.players[d.id]) G.players[d.id] = {uid:d.id, nick:d.nick, score:d.score||0, correct:d.correct||0}; G.players[d.id].fsOut = d.fsOut||0; });
     Object.keys(G.players).forEach(id=>{ if(!docs.some(d=>d.id===id)) delete G.players[id]; });
     if(G.phase==="lobby"){ Music.sfx("join"); updateLobby(); }
     else if(G.phase==="exam") updateExamHost();
   }));
   G.unsubs.push(FB.watchDoc("games/"+code, d=>{ if(d && d.qStart) G.qStart = d.qStart; }));
+  G.unsubs.push(FB.watchColl(`games/${code}/requests`, null, paintReqs));
+}
+/* Alumnes expulsats que demanen tornar a entrar: el professor/a decideix (avís a sobre de qualsevol pantalla). */
+function paintReqs(docs){
+  const el=$("#reqs"); if(!el || !G || G.mode!=="host") return;
+  if(docs.length > (G.nReqs||0)) Music.sfx("join"); G.nReqs = docs.length;
+  el.innerHTML = docs.map(r=>`<div class="req"><span>🙋 <b>${esc(r.nick)}</b> vol tornar a entrar</span>
+    <button class="s-btn" data-action="readmit" data-uid="${r.id}">Deixar entrar</button><button class="s-btn ghost" data-action="denyreq" data-uid="${r.id}">No</button></div>`).join("");
+}
+async function hostKick(u){
+  const p = G.players[u] || {}, nick = p.nick || "";
+  try{ await FB.batch([{type:"set", path:`games/${G.code}/kicked/${u}`, data:{nick, score:p.score||0, correct:p.correct||0}},{type:"delete", path:`games/${G.code}/players/${u}`}]); }
+  catch(e){ console.warn(e); // regles antigues: expulsa com abans
+    await FB.batch([{type:"delete", path:`games/${G.code}/players/${u}`},{type:"delete", path:`games/${G.code}/roster/${u}`}]); }
+}
+async function hostReadmit(u){
+  const k = await FB.get(`games/${G.code}/kicked/${u}`);
+  if(!k){ await FB.del(`games/${G.code}/requests/${u}`); return; }
+  await FB.batch([{type:"set", path:`games/${G.code}/players/${u}`, data:{nick:k.nick, score:k.score||0, correct:k.correct||0}},
+    {type:"delete", path:`games/${G.code}/kicked/${u}`},{type:"delete", path:`games/${G.code}/requests/${u}`}]);
 }
 function paintLobby(){
   const c = G.custom;
@@ -1140,7 +1160,7 @@ function paintLobby(){
         <div class="row" style="justify-content:center"><label class="s-sub" for="grupo-sel">Grup</label>
           <select id="grupo-sel" class="sbtn" data-grupo style="background:var(--s-panel);color:inherit">${settings.groups.map(g=>`<option ${g===G.grupo?"selected":""}>${g}</option>`).join("")}</select></div>
         ${shareBoxHTML(G.code)}
-        <p class="s-sub" style="font-size:.85rem">Prem un nom per expulsar-lo de la partida.</p>
+        <p class="s-sub" style="font-size:.85rem">Prem un nom per expulsar-lo de la partida. Podrà demanar-te per tornar a entrar i tu decidiràs.</p>
       </div>
     </div>
     <div class="mid"><h2 style="font-family:var(--font-display)" id="pcount">0 alumnes dins</h2><button class="s-btn" data-action="hoststart" id="startbtn" disabled>${G.exam?"Començar l’examen":"Començar"}</button></div>
@@ -1421,10 +1441,39 @@ function playerOpen(code, nick){
   G = {mode:"player", exam:g.mode==="exam", code, nick, title:g.title, total:g.total, graded:g.graded ?? g.total, custom:g.custom, questions:g.questions, qi:-1, phase:"lobby", my:{}, me:{score:0, correct:0}, unsubs:[]};
   openStage(g.custom); veil(.25); paintPlayerLobby(0);
   G.unsubs.push(FB.watchDoc(`games/${code}/players/${S.user.uid}`, d=>{
-    if(!d){ if(G.phase!=="end"){ stopGame(); G.phase="kicked"; paint(`<div class="joinbox"><h2 class="s-title">Has sortit de la partida</h2><p>Si ha estat un error, torna a entrar amb el codi.</p></div>`); } return; }
+    if(!d){ if(G.phase!=="end" && G.phase!=="closed") playerKicked(); return; }
     G.me = d; }));
   G.unsubs.push(FB.watchColl(`games/${code}/players`, null, docs=>{ G.count = docs.length; G.board = docs; if(G.phase==="lobby") paintPlayerLobby(docs.length); }));
   G.unsubs.push(FB.watchDoc("games/"+code, d=>{ if(d) playerState(d); }));
+}
+/* Alumne expulsat: pot demanar tornar a entrar, però només entra si el professor/a hi està d'acord. */
+function playerKicked(){
+  stopGame(); G.unsubs = []; G.phase = "kicked"; G.req = "none";
+  const code = G.code, uid = S.user.uid; let had = false;
+  G.unsubs.push(FB.watchDoc(`games/${code}/requests/${uid}`, d=>{
+    if(!G || G.phase!=="kicked") return;
+    if(d){ had = true; G.req = "wait"; } else if(had){ had = false; G.req = "no"; }
+    paintKicked();
+  }));
+  G.unsubs.push(FB.watchDoc(`games/${code}/players/${uid}`, async d=>{
+    if(!d || !G || G.phase!=="kicked") return;
+    const g = await FB.get("games/"+code); if(!g || !G || G.phase!=="kicked") return;
+    stopGame(); S.pendingGame = {...g, code, custom:normCustom(g.custom)}; playerOpen(code, d.nick); toast("Ja tornes a ser a la partida!");
+  }));
+  G.unsubs.push(FB.watchDoc("games/"+code, d=>{
+    if(G && G.phase==="kicked" && (!d || d.phase==="closed" || d.phase==="end")){ stopGame(); G.phase="closed"; paint(`<div class="joinbox"><h2 class="s-title">La partida s’ha acabat</h2></div>`); }
+  }));
+  paintKicked();
+}
+function paintKicked(){
+  const r = G.req;
+  paint(`<div class="joinbox">${M({size:"130px"})}<h2 class="s-title" style="font-size:1.5rem">${r==="wait"?"Esperant el teu professor/a…":"T’han tret de la partida"}</h2>
+    <p class="s-sub">${r==="wait"?"Ja li has demanat tornar a entrar. Quan et deixi, tornaràs a la partida tu sol/a.":r==="no"?"El teu professor/a no t’ha deixat tornar a entrar. Si vols, li pots tornar a demanar.":"Si vols tornar a jugar, demana-ho. Només hi tornaràs si el teu professor/a t’hi deixa."}</p>
+    ${r==="wait"?"":`<button class="s-btn" data-action="askback">🙋 Demanar per tornar a entrar</button>`}</div>`);
+}
+function playerKickedOpen(g, code, k){
+  G = {mode:"player", exam:g.mode==="exam", code, nick:k.nick, title:g.title, total:g.total, custom:normCustom(g.custom), qi:-1, phase:"kicked", my:{}, me:{}, unsubs:[]};
+  openStage(G.custom); veil(.25); playerKicked();
 }
 function paintPlayerLobby(n){
   paint(`<div class="lobby"><div class="lobby-m"><div class="bubble">Ja hi ets, ${esc(G.nick)}!</div>${M({size:"190px", anim:"moon"})}</div>
@@ -1693,6 +1742,8 @@ document.addEventListener("click", e=>{
         const mine = await FB.get(`games/${c}/players/${S.user.uid}`);
         S.joinErr=""; S.prefill=""; S.pendingGame = {...g, code:c};
         if(mine){ S.pendingGame.custom = normCustom(g.custom); return playerOpen(c, mine.nick); }   // rejoin after a reload
+        const kicked = await FB.get(`games/${c}/kicked/${S.user.uid}`).catch(()=>null);
+        if(kicked){ S.pendingGame = null; render(); return playerKickedOpen(g, c, kicked); }
         if(g.phase!=="lobby" && !(g.mode==="exam" && g.phase==="exam")){ S.pendingGame=null; S.joinErr="Aquesta partida ja ha començat. Demana al teu professor/a que la torni a llançar."; return render(); }
         S.pendingGame.custom = normCustom(g.custom); S.nickErr=""; render(); setTimeout(()=>$("#nick")?.focus(),50);
       })).finally(()=>{ b.disabled=false; });
@@ -1708,7 +1759,12 @@ document.addEventListener("click", e=>{
       })).finally(()=>{ b.disabled=false; });
       break; }
     case "copylink": copyText(gameLink(G.code), "Enllaç copiat. Enganxa’l a Google Classroom"); break;
-    case "kick": { const u=b.dataset.uid; run(FB.batch([{type:"delete", path:`games/${G.code}/players/${u}`},{type:"delete", path:`games/${G.code}/roster/${u}`}]), "Jugador expulsat"); break; }
+    case "kick": run(hostKick(b.dataset.uid), "Jugador expulsat"); break;
+    case "readmit": { b.disabled = true; run(hostReadmit(b.dataset.uid), "Ha tornat a entrar"); break; }
+    case "denyreq": { b.disabled = true; run(FB.del(`games/${G.code}/requests/${b.dataset.uid}`)); break; }
+    case "askback": { if(!G || G.phase!=="kicked") break; b.disabled = true;
+      FB.set(`games/${G.code}/requests/${S.user.uid}`, {nick:G.nick, at:FB.now()}).catch(e=>{ console.error(e); b.disabled = false; toast("No s’ha pogut enviar. Torna-ho a provar."); });
+      break; }
     case "closestage":
       if(G && G.mode==="host" && G.exam && G.phase==="exam" && !b.dataset.confirm){ b.dataset.confirm="1"; b.textContent="Prem un altre cop: l’examen es tancarà sense notes"; break; }
       closeStage(); break;

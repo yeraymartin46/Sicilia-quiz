@@ -66,13 +66,33 @@ service cloud.firestore {
           && request.resource.data.score == 0 && request.resource.data.correct == 0
           && request.resource.data.nick is string
           && request.resource.data.nick.size() >= 3 && request.resource.data.nick.size() <= 16
-          && request.resource.data.nick.matches('^[A-Za-z0-9À-ÿ ._-]+$');
-        allow update, delete: if teacher() && game(code).owner == request.auth.uid;
+          && request.resource.data.nick.matches('^[A-Za-z0-9À-ÿ ._-]+$')
+          // Si el profesor lo ha expulsado, solo vuelve si el profesor le deja entrar
+          && !exists(/databases/$(database)/documents/games/$(code)/kicked/$(uid));
+        // El profesor también lo crea al dejar volver a un alumno expulsado
+        allow create, update, delete: if teacher() && game(code).owner == request.auth.uid;
         // Mode examen: l'alumne només pot apuntar quantes vegades ha sortit de la pantalla completa
         allow update: if student() && request.auth.uid == uid
           && game(code).mode == 'exam'
           && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['fsOut'])
           && request.resource.data.fsOut is int;
+      }
+      // Alumnos expulsados (nombre de jugador y puntos que llevaban): los apunta el profesor
+      match /kicked/{uid} {
+        allow read: if (student() && request.auth.uid == uid)
+          || (teacher() && game(code).owner == request.auth.uid);
+        allow write: if teacher() && game(code).owner == request.auth.uid;
+      }
+      // Un alumno expulsado pide volver a entrar; el profesor acepta o dice que no
+      match /requests/{uid} {
+        allow read: if (student() && request.auth.uid == uid)
+          || (teacher() && game(code).owner == request.auth.uid);
+        allow create: if student() && request.auth.uid == uid
+          && exists(/databases/$(database)/documents/games/$(code)/kicked/$(uid))
+          && request.resource.data.keys().hasOnly(['nick', 'at'])
+          && request.resource.data.nick == get(/databases/$(database)/documents/games/$(code)/kicked/$(uid)).data.nick
+          && request.resource.data.at == request.time;
+        allow delete: if teacher() && game(code).owner == request.auth.uid;
       }
       // Quién es cada jugador (nombre real y correo): solo lo ve el profesor
       match /roster/{uid} {
