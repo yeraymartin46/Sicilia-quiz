@@ -1105,6 +1105,8 @@ function fsExit(){ if(fsEl()) fsToggle(); }
 function paint(inner){ $("#sct").innerHTML = stageBar() + `<div class="s-main">${inner}</div>`; }
 const M = (o) => mascotHTML(G.custom, o);
 /* Durant les preguntes: a cada pregunta surt una pinya diferent del banc (si el quiz usa una mascota pròpia, es manté). */
+/* Pantalles de pregunta: la pinya va gran en una columna al costat de la pregunta (a sota en pantalles estretes). */
+const QWRAP = (inner) => `<div class="qwrap"><div class="qpina">${MQ({size:"260px"})}</div><div class="qbody">${inner}</div></div>`;
 const MQ = (o) => { if(G.custom && G.custom.costume==="own" && G.custom.mascotImg) return M(o); const p = pinaFromBank(String(G.code||""), G.qi||0); return mascotHTML({costume:p.costume}, {...o, anim:p.anim}); };
 const pts = (ms, limit) => Math.max(0, Math.round(1000*(1-.5*Math.min(1, ms/(limit*1000)))));
 
@@ -1172,11 +1174,11 @@ function showQHTML(q){
 }
 function paintHostQuestion(){
   const q = G.pub[G.qi];
-  paint(`<div class="center">${typePill(q)}</div><h1 class="s-title">${esc(q.text)}</h1>
+  paint(QWRAP(`<div class="center">${typePill(q)}</div><h1 class="s-title">${esc(q.text)}</h1>
     ${q.img?imgTag(q.img, 'class="qimg" alt=""'):""}
-    <div class="mid"><div class="timer" id="tm">${q.time}</div>${MQ({size:"92px"})}<div class="center"><div class="bigcode" id="na" style="font-size:2.6rem;letter-spacing:0">0</div><span class="s-sub">respostes</span></div>
+    <div class="mid"><div class="timer" id="tm">${q.time}</div><div class="center"><div class="bigcode" id="na" style="font-size:2.6rem;letter-spacing:0">0</div><span class="s-sub">respostes</span></div>
       <button class="s-btn" data-action="hostskip">Mostrar la resposta</button></div>
-    ${showQHTML(q)}`);
+    ${showQHTML(q)}`));
 }
 function hostTick(){
   const q = G.pub[G.qi]; const left = Math.max(0, Math.ceil(q.time - (Date.now()-G.t0)/1000));
@@ -1366,12 +1368,11 @@ function examNext(){
   const v = examView(G.questions[G.qi], seedOf(G.code+"|"+S.user.uid+"|"+G.qi)); G.exq = v.q; G.exmap = v; G.sending = false;
   if(examNeedsFs()) return paintFsGate();
   const q = G.exq; resetSel(q); veil(.82);
-  paint(`<div class="mid">${MQ({size:"80px"})}<span class="pill" style="background:var(--s-panel);border:1px solid var(--s-line);padding:6px 12px;border-radius:999px;font-weight:700">Pregunta ${k+1} de ${G.total}</span></div>
-    <div class="center">${typePill(q)}</div>
+  paint(QWRAP(`<div class="mid"><span class="pill" style="background:var(--s-panel);border:1px solid var(--s-line);padding:6px 12px;border-radius:999px;font-weight:700">Pregunta ${k+1} de ${G.total}</span>${typePill(q)}</div>
     <h1 class="s-title">${esc(q.text)}</h1>
     ${q.img?imgTag(q.img, 'class="qimg" alt=""'):""}
     <div id="ansbox" class="stack" style="gap:12px">${answerUI(q)}</div>
-    <p class="s-sub center" style="font-size:.85rem">Quan envies una resposta ja no la podràs canviar.</p>`);
+    <p class="s-sub center" style="font-size:.85rem">Quan envies una resposta ja no la podràs canviar.</p>`));
   if(qType(q)==="type") focusIfMouse("#typein");
 }
 /* Pantalla completa obligatòria a l'examen (on el dispositiu la permet: Chromebooks i ordinadors; a l'iPhone no existeix).
@@ -1462,11 +1463,10 @@ function answerUI(q){
 function paintAnswerUI(){ const box=$("#ansbox"); if(box && G.sel) box.innerHTML = answerUI(curQ()); }
 function questionScreen(q, score){
   resetSel(q);
-  paint(`<div class="mid"><div class="timer" id="tm">${q.time}</div>${MQ({size:"80px"})}<span class="pill" style="background:var(--s-panel);border:1px solid var(--s-line);padding:6px 12px;border-radius:999px;font-weight:700">${score} pts</span></div>
-    <div class="center">${typePill(q)}</div>
+  paint(QWRAP(`<div class="mid"><div class="timer" id="tm">${q.time}</div>${typePill(q)}<span class="pill" style="background:var(--s-panel);border:1px solid var(--s-line);padding:6px 12px;border-radius:999px;font-weight:700">${score} pts</span></div>
     <h1 class="s-title">${esc(q.text)}</h1>
     ${q.img?imgTag(q.img, 'class="qimg" alt=""'):""}
-    <div id="ansbox" class="stack" style="gap:12px">${answerUI(q)}</div>`);
+    <div id="ansbox" class="stack" style="gap:12px">${answerUI(q)}</div>`));
   if(qType(q)==="type") focusIfMouse("#typein");
 }
 function selTap(action, n){ // taps that build an answer before sending it
