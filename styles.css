@@ -393,7 +393,7 @@ ul.fmt{margin:0;padding-left:18px;display:flex;flex-direction:column;gap:5px;fon
   .oitem{min-height:46px;padding:6px 12px}
   .ord.play{display:grid;grid-template-columns:1fr 1fr;gap:8px;max-width:1000px}
   .fb{padding:18px}
-  .fb .mascot{--ms:96px!important}
+  .fb .mascot,.joinbox .mascot{--ms:170px!important}
 }
 /* keyboard hint for answering with number keys */
 .keyhint{text-align:center;font-size:.85rem;opacity:.65}

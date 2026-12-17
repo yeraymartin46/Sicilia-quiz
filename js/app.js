@@ -1106,7 +1106,7 @@ function paint(inner){ $("#sct").innerHTML = stageBar() + `<div class="s-main">$
 const M = (o) => mascotHTML(G.custom, o);
 /* Durant les preguntes: a cada pregunta surt una pinya diferent del banc (si el quiz usa una mascota pròpia, es manté). */
 /* Pantalles de pregunta: la pinya va gran en una columna al costat de la pregunta (a sota en pantalles estretes). */
-const QWRAP = (inner) => `<div class="qwrap"><div class="qpina">${MQ({size:"260px"})}</div><div class="qbody">${inner}</div></div>`;
+const QWRAP = (inner, m) => `<div class="qwrap"><div class="qpina">${m || MQ({size:"260px"})}</div><div class="qbody">${inner}</div></div>`;
 const MQ = (o) => { if(G.custom && G.custom.costume==="own" && G.custom.mascotImg) return M(o); const p = pinaFromBank(String(G.code||""), G.qi||0); return mascotHTML({costume:p.costume}, {...o, anim:p.anim}); };
 const pts = (ms, limit) => Math.max(0, Math.round(1000*(1-.5*Math.min(1, ms/(limit*1000)))));
 
@@ -1217,11 +1217,11 @@ async function hostReveal(){
   const ps = Object.values(G.players), top = [...ps].sort((a,b)=>b.score-a.score).slice(0,5);
   const pct = ps.length ? nRight/ps.length : 0, poll = t==="poll";
   const good = poll || pct>=.5;
-  paint(`<div class="center">${typePill(q)}</div><h1 class="s-title">${esc(q.text)}</h1>
+  paint(QWRAP(`<div class="center">${typePill(q)}</div><h1 class="s-title">${esc(q.text)}</h1>
     ${revealHTML(q, reveal)}
-    <div class="mid"><div class="row">${M({size:"84px", anim:good?"cheer":"sad", mood:good?"":"sad"})}<h2 style="font-family:var(--font-display)">${poll?"Gràcies per votar!":pct>=.5?"Molt bé!":"Ui! Aquesta costava"}<br><span class="s-sub" style="font-size:1rem">${poll?`${nAns} vots · no compta per a la nota`:`${nRight} de ${ps.length} ${nRight===1?"l’ha encertada":"l’han encertada"}`}</span></h2></div>
+    <div class="mid"><div class="row"><h2 style="font-family:var(--font-display)">${poll?"Gràcies per votar!":pct>=.5?"Molt bé!":"Ui! Aquesta costava"}<br><span class="s-sub" style="font-size:1rem">${poll?`${nAns} vots · no compta per a la nota`:`${nRight} de ${ps.length} ${nRight===1?"l’ha encertada":"l’han encertada"}`}</span></h2></div>
       <button class="s-btn" data-action="hostnext">${G.qi+1<G.total?"Següent pregunta":"Veure resultats"}</button></div>
-    <div class="rank"><span class="s-sub">Classificació</span>${top.map((p,i)=>`<div><span>${i+1}. ${esc(p.nick)}</span><span>${p.score}</span></div>`).join("")}</div>`);
+    <div class="rank"><span class="s-sub">Classificació</span>${top.map((p,i)=>`<div><span>${i+1}. ${esc(p.nick)}</span><span>${p.score}</span></div>`).join("")}</div>`, M({size:"260px", anim:good?"cheer":"sad", mood:good?"":"sad"})));
 }
 async function hostEnd(){
   G.phase="end"; veil(.6);
@@ -1307,11 +1307,11 @@ async function examHostStart(){
   G.unsubs.push(FB.watchColl(`games/${G.code}/answers`, null, docs=>{ docs.forEach(d=>{ G.exAns[d.id]=d; }); updateExamHost(); }));
 }
 function paintExamHost(){
-  paint(`<div class="center"><span class="pill">📝 Mode examen</span></div><h1 class="s-title">${esc(G.title)}</h1>
-    <div class="mid">${MQ({size:"92px"})}<div class="center"><div class="bigcode" id="exdone" style="font-size:2.6rem;letter-spacing:0">0 / 0</div><span class="s-sub">han acabat</span></div>
+  paint(QWRAP(`<div class="center"><span class="pill">📝 Mode examen</span></div><h1 class="s-title">${esc(G.title)}</h1>
+    <div class="mid"><div class="center"><div class="bigcode" id="exdone" style="font-size:2.6rem;letter-spacing:0">0 / 0</div><span class="s-sub">han acabat</span></div>
       <button class="s-btn" data-action="examend" id="examend">Acabar l'examen</button></div>
     <p class="s-sub center">Els alumnes que arribin tard encara poden entrar amb el codi <b>${G.code}</b>.</p>
-    <div class="rank" id="exlist"></div>`);
+    <div class="rank" id="exlist"></div>`));
   updateExamHost();
 }
 function examProgress(){
@@ -1500,7 +1500,7 @@ function playerQuestion(){
   questionScreen(q, G.me.score||0);
   G.timer = setInterval(()=>{ const left=Math.max(0,Math.ceil(q.time-(Date.now()-G.qStartLocal)/1000)); const tm=$("#tm"); if(tm) tm.textContent=left; if(left<=0){ clearInterval(G.timer); if(G.my[G.qi]==null){ G.my[G.qi]={timeout:true}; paintWaiting("S’ha acabat el temps!"); } } }, 200);
 }
-function paintWaiting(msg){ paint(`<div class="joinbox">${M({size:"130px", anim:"float"})}<h2 class="s-title" style="font-size:1.6rem">${msg||"Resposta enviada!"}</h2><p class="s-sub">Mira la pantalla de classe…</p></div>`); }
+function paintWaiting(msg){ paint(`<div class="joinbox">${M({size:"220px", anim:"float"})}<h2 class="s-title" style="font-size:1.6rem">${msg||"Resposta enviada!"}</h2><p class="s-sub">Mira la pantalla de classe…</p></div>`); }
 async function playerAnswer(a){
   if(G.phase!=="question" || G.my[G.qi]!=null) return;
   G.my[G.qi] = a; clearInterval(G.timer); paintWaiting();
@@ -1511,9 +1511,9 @@ async function playerAnswer(a){
 }
 function feedbackHTML(q, key, mine, extra){
   const t = qType(q);
-  if(t==="poll") return `<div class="fb good">${M({size:"120px", anim:"cheer"})}<div class="big">${mine && !mine.timeout?"Vot registrat!":"Enquesta"}</div><div>Aquesta pregunta no compta per a la nota.</div>${extra||""}</div>`;
+  if(t==="poll") return `<div class="fb good">${M({size:"220px", anim:"cheer"})}<div class="big">${mine && !mine.timeout?"Vot registrat!":"Enquesta"}</div><div>Aquesta pregunta no compta per a la nota.</div>${extra||""}</div>`;
   const ok = isRight(t, key, mine);
-  return `<div class="fb ${ok?"good":"badf"}">${M({size:"120px", anim:ok?"cheer":"sad", mood:ok?"":"sad"})}<div class="big">${ok?"Correcte!":!mine||mine.timeout?"S’ha acabat el temps!":"No era això"}</div>
+  return `<div class="fb ${ok?"good":"badf"}">${M({size:"220px", anim:ok?"cheer":"sad", mood:ok?"":"sad"})}<div class="big">${ok?"Correcte!":!mine||mine.timeout?"S’ha acabat el temps!":"No era això"}</div>
     ${ok?"":`<div>La resposta correcta era:<br><b>${rightHTML(q, key)}</b></div>`}${extra||""}</div>`;
 }
 function playerReveal(r){
