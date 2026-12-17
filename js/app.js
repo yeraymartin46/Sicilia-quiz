@@ -1055,35 +1055,9 @@ function openStage(custom){
   const st = $("#stage");
   st.className = "t-" + (custom.palette||"pizarra"); st.hidden = false; document.body.style.overflow = "hidden";
   st.innerHTML = `<div id="sbg">${sceneHTML(custom)}<div class="veil" id="veil" style="opacity:.2"></div>${particlesHTML(custom,16)}</div><div id="sct"></div>`;
-  Perf.watch();
   if(G && G.mode!=="player"){ Music.loud(); G.track = {}; Music.preload(Object.keys(MOMENTS).map(mo=>{ const v = musicChoice(custom, mo); return v==="auto" ? (G.track["next_"+mo] = pickTrack(mo)) : v; })); }
   if(G && G.mode==="host") playMoment("lobby");
 }
-/* Dispositius lents (Chromebooks antics, iPads): si l'escenari va a batzegades, es paren les animacions de dins la pinya
-   (braços, cames, cabell…) i els emojis que pugen. La pinya continua movent-se sencera, que no costa gens. */
-const Perf = {
-  raf:0,
-  on(){ document.documentElement.classList.add("lite"); },
-  watch(){
-    if(this.raf || document.documentElement.classList.contains("lite")) return;
-    // Als ordinadors dels alumnes es mira amb més cura: SY va veure com se'ls congelava la pantalla
-    const pl = !!(G && G.mode==="player"), lim = pl ? 40 : 45, ratio = pl ? .15 : .3;
-    let last = performance.now(), n = 0, slow = 0, frozen = 0; const t0 = last;
-    const f = now => {
-      const dt = now - last; last = now;
-      if(now - t0 > 1500 && !document.hidden && dt < 1000){ n++; if(dt > lim) slow++; if(pl && dt > 250) frozen++; } // el primer segon i mig no compta (s'està carregant)
-      if(frozen >= 2 || (n >= 60 && slow / n > ratio)){
-        this.raf = 0; this.on(); console.info("Mode lleuger activat");
-        if(pl) LS.set("sq-lite", Date.now()); // aquest dispositiu començarà lleuger les properes partides (durant 30 dies)
-        return; }
-      if(n >= 60){ n = 0; slow = 0; frozen = 0; }
-      this.raf = requestAnimationFrame(f);
-    };
-    this.raf = requestAnimationFrame(f);
-  },
-  stop(){ cancelAnimationFrame(this.raf); this.raf = 0; }
-};
-if(Date.now() - (LS.get("sq-lite", 0)||0) < 30*864e5) Perf.on();
 /* Música de cada moment (entrada, cada pregunta, podi). «A l'atzar» tria una música del moment, diferent de l'anterior. */
 function playMoment(mo){
   if(!G || G.mode==="player") return; G.moment = mo; if(Music.muted) return;
@@ -1100,7 +1074,7 @@ function veil(o){ const v=$("#veil"); if(v) v.style.opacity=o; }
 function stopGame(){ if(!G) return; clearInterval(G.timer); (G.podT||[]).forEach(clearTimeout); (G.unsubs||[]).forEach(f=>{ try{ f(); }catch(e){} }); }
 function closeStage(){
   if(G && G.mode==="host" && G.phase!=="end") FB.update("games/"+G.code, {phase:"closed"}).catch(()=>{});
-  stopGame(); G=null; Music.stop(); Perf.stop(); $("#stage").hidden = true; $("#stage").innerHTML=""; document.body.style.overflow = ""; fsExit();
+  stopGame(); G=null; Music.stop(); $("#stage").hidden = true; $("#stage").innerHTML=""; document.body.style.overflow = ""; fsExit();
   if(location.hash.startsWith("#partida-")) history.replaceState(null, "", location.pathname);
   render();
 }
