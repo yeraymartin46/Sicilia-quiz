@@ -146,7 +146,7 @@ const COSTUMES = {
   pirata:{name:"Pirata", hat:"pirate", pattern:"stripes", prop:"sword"},
   pancarta:{name:"Pancarta", banner:"#yotambiénsoyveocuris"},
   streamer:{name:"Streamer", hat:"headset", prop:"pc"},
-  afro:{name:"Afro Aitorpinya", hair:"afro", pattern:"tee", tee:"Aitorpinya"}
+  afro:{name:"Afro Aitorpinya", hair:"afro", pattern:"tee", tee:"Aitorpinya", shades:"star"}
 };
 const ANIMS = {bounce:"Saltar", float:"Surar", wave:"Saludar", dance:"Ballar", moon:"Moonwalk", flip:"Tombarella", jelly:"Gelatina", kick:"Puntada de karate", breakdance:"Break dance", guitar:"Guitarra elèctrica", spin:"Baldufa", sixseven:"Six seven"};
 /* Banc de pinyes animades: durant la partida, a cada pregunta surt una combinació (disfressa + animació) a l'atzar. */
@@ -227,12 +227,13 @@ function mascotSVG(key, o={}){
   if(c.band) pat += `<rect x="20" y="88" width="160" height="14" fill="${c.band}"/><path d="M20 88 H180 M20 102 H180" stroke="${OL}" stroke-width="3.5"/>`;
   /* cara */
   const brows = `<path d="M50 102 q18 -16 40 -8 M112 96 q22 -8 40 6" stroke="${OL}" stroke-width="6" fill="none" stroke-linecap="round"/>`;
-  if(shades) face += `<g stroke="${OL}" stroke-width="4.5" stroke-linejoin="round" transform="rotate(-5 100 124)"><path d="M42 116 H158" stroke-width="6"/><path d="M46 114 h48 q0 30 -24 30 q-26 0 -24 -30z" fill="#1b1f29"/><path d="M106 114 h48 q2 30 -24 30 q-24 0 -24 -30z" fill="#1b1f29"/></g><g stroke="#ffffff" stroke-width="4" stroke-linecap="round" opacity=".7" transform="rotate(-5 100 124)"><path d="M56 122 l10 -6 M62 132 l18 -12 M116 122 l10 -6 M122 132 l18 -12"/></g>`+brows;
+  if(shades && c.shades==="star") face += `<g transform="rotate(-5 100 124)" stroke-linejoin="round"><path d="M98 122 Q103 114 108 122" stroke="${OL}" stroke-width="5" fill="none"/><path d="M42 118 L50 120 M158 116 L150 118" stroke="${OL}" stroke-width="5"/><g fill="#1b1f29" stroke="#ffd23f" stroke-width="5"><polygon points="${starPts(74,126,31,15)}"/><polygon points="${starPts(128,124,31,15)}"/></g><g fill="none" stroke="${OL}" stroke-width="2"><polygon points="${starPts(74,126,34,17)}"/><polygon points="${starPts(128,124,34,17)}"/></g><path d="M66 122 l8 -6 M120 120 l8 -6" stroke="#fff" stroke-width="3.5" stroke-linecap="round" opacity=".75"/></g>`;
+  else if(shades) face += `<g stroke="${OL}" stroke-width="4.5" stroke-linejoin="round" transform="rotate(-5 100 124)"><path d="M42 116 H158" stroke-width="6"/><path d="M46 114 h48 q0 30 -24 30 q-26 0 -24 -30z" fill="#1b1f29"/><path d="M106 114 h48 q2 30 -24 30 q-24 0 -24 -30z" fill="#1b1f29"/></g><g stroke="#ffffff" stroke-width="4" stroke-linecap="round" opacity=".7" transform="rotate(-5 100 124)"><path d="M56 122 l10 -6 M62 132 l18 -12 M116 122 l10 -6 M122 132 l18 -12"/></g>`+brows;
   else if(hero) face += `<path d="M30 112 Q60 96 100 108 Q140 96 170 112 L164 128 Q150 150 122 146 Q108 140 100 132 Q92 140 78 146 Q50 150 36 128Z" fill="#16181f" stroke="${OL}" stroke-width="4.5" stroke-linejoin="round"/><path d="M28 112 l-22 -8 l8 16z" fill="#16181f" stroke="${OL}" stroke-width="4"/><path d="M58 124 Q72 114 88 126 Q74 134 58 124Z M142 124 Q128 114 112 126 Q126 134 142 124Z" fill="#fff"/><path d="M50 106 L92 116 M150 102 L110 116" stroke="${OL}" stroke-width="7" stroke-linecap="round"/>`;
   else face += `<g stroke="${OL}" stroke-width="4"><path d="M54 126 Q72 108 92 126 Q72 140 54 126Z" fill="#fff"/><path d="M108 124 Q128 106 148 124 Q128 138 108 124Z" fill="#fff"/></g><circle cx="76" cy="126" r="7" fill="${OL}"/><circle cx="130" cy="124" r="7" fill="${OL}"/>`+(sad?`<path d="M54 106 q18 -10 36 6 M112 112 q18 -16 36 -6" stroke="${OL}" stroke-width="6" fill="none" stroke-linecap="round"/>`:brows);
   if(sad) face += `<path d="M78 180 Q100 160 124 178" stroke="${OL}" stroke-width="6" fill="none" stroke-linecap="round"/>`;
   else if(hero) face += `<path d="M80 166 Q104 174 124 158" stroke="${OL}" stroke-width="6" fill="none" stroke-linecap="round"/><path d="M122 154 q6 4 6 10" stroke="${OL}" stroke-width="4" fill="none" stroke-linecap="round"/>`;
-  else face += `<path d="M66 158 Q100 160 136 150 Q132 196 98 196 Q70 194 66 158Z" fill="#4a1410" stroke="${OL}" stroke-width="5" stroke-linejoin="round"/><path d="M70 160 Q100 161 132 153 L130 164 Q100 170 72 168Z" fill="#fff"/><path d="M84 186 Q100 176 116 186 Q100 196 84 186Z" fill="#e8505b"/><path d="M58 150 q8 -6 12 6 M134 146 q10 -6 10 6" stroke="${OL}" stroke-width="4" fill="none" stroke-linecap="round"/>`;
+  else face += `<g class="mouth"><path d="M66 158 Q100 160 136 150 Q132 196 98 196 Q70 194 66 158Z" fill="#4a1410" stroke="${OL}" stroke-width="5" stroke-linejoin="round"/><path d="M70 160 Q100 161 132 153 L130 164 Q100 170 72 168Z" fill="#fff"/><path d="M84 186 Q100 176 116 186 Q100 196 84 186Z" fill="#e8505b"/></g><path d="M58 150 q8 -6 12 6 M134 146 q10 -6 10 6" stroke="${OL}" stroke-width="4" fill="none" stroke-linecap="round"/>`;
   if(hero) front += `<g stroke="${OL}" stroke-width="4" stroke-linejoin="round"><path d="M76 180 h48 l-6 24 l-18 12 l-18 -12z" fill="#ffd23f"/></g><path d="M108 188 q-8 -6 -16 0 q-4 6 8 8 q12 2 8 9 q-8 6 -16 0" stroke="#c8202b" stroke-width="5" fill="none" stroke-linecap="round"/>`;
   if(c.hat==="helmet") front += `<circle cx="100" cy="146" r="104" fill="rgba(190,225,255,.18)" stroke="#d9e8ff" stroke-width="6"/><path d="M40 100 Q60 60 104 46" stroke="#ffffff" stroke-width="7" fill="none" opacity=".7" stroke-linecap="round"/>`;
   if(c.hat==="safari") front += `<g stroke="${OL}" stroke-width="4" stroke-linejoin="round"><path d="M54 84 Q100 14 146 84Z" fill="#d8b47a"/><ellipse cx="100" cy="84" rx="84" ry="14" fill="#c49a5a"/></g><rect x="58" y="70" width="84" height="9" fill="#6b4a22"/>`;
@@ -269,7 +270,7 @@ function mascotSVG(key, o={}){
     ${face}${front}${gtr}${guitar ? `<g class="arm-l">${pHose("M42 160 Q26 176 26 152")}${pGlove(26,146,-60)}</g>` : ""}${armR}${guitar || six ? "" : prop}${trophy}</svg>`;
 }
 function mascotHTML(c, o={}){
-  const anim = o.anim || c.anim || "bounce";
+  const anim = o.point ? "point" : o.anim || c.anim || "bounce"; /* la que assenyala no es mou sencera: només el braç i el somriure */
   const inner = c.costume==="own" && c.mascotImg ? imgTag(c.mascotImg, 'alt="Mascota"') : mascotSVG(c.costume, {...o, anim});
   return `<div class="mascot m-${anim}${o.point?" m-point":""}" style="--ms:${o.size||"160px"}">${inner}</div>`;
 }

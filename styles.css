@@ -250,6 +250,9 @@ button.answer:hover{transform:translateY(-2px)}
 .mascot .arm-six{animation:mSix .7s ease-in-out infinite}
 .mascot .arm-six-r{animation-delay:-.35s}
 @keyframes mSix{0%,100%{transform:translateY(-12px)}50%{transform:translateY(12px)}}
+.m-point .mouth{transform-box:fill-box;transform-origin:50% 0%;animation:grin 1.2s ease-in-out infinite}
+@keyframes grin{0%,100%{transform:scale(1)}50%{transform:scale(1.12,1.2)}}
+.m-point .afro{animation:none}
 /* afro: el cabell rebota sempre, faci l'animació que faci */
 .mascot .afro{transform-box:fill-box;transform-origin:50% 90%;animation:afroBoing .8s ease-in-out infinite}
 @keyframes afroBoing{0%,100%{transform:scale(1,1) rotate(0)}25%{transform:scale(1.05,.95) rotate(-2deg)}50%{transform:scale(.97,1.05) rotate(0)}75%{transform:scale(1.05,.95) rotate(2deg)}}
