@@ -775,12 +775,18 @@ function studentSummary(recs){
 function avgOf(r){ return r.results.reduce((a,x)=>a+gradeOf(x.correct,r.total),0)/Math.max(1,r.results.length); }
 function matchHTML(r, showGroup=true){
   const groupOpts = [...new Set([...settings.groups, r.grupo])];
-  return `<details class="match"><summary><div><b>${esc(r.title)}</b>${r.exam?` <span class="chip">📝 Examen</span>`:""}<br><span class="muted" style="font-size:.85rem">${fmtDate(r.date)}${showGroup?` · <span class="chip">${esc(r.grupo)}</span>`:""} · ${r.results.length} alumnes · ${r.total} preguntes</span></div><span class="muted" style="font-size:.8rem">mitjana</span>${gradeAvgHTML(avgOf(r))}</summary>
+  const del = S.delRec===r.id;
+  return `<details class="match"${del?" open":""}><summary><div><b>${esc(r.title)}</b>${r.exam?` <span class="chip">📝 Examen</span>`:""}<br><span class="muted" style="font-size:.85rem">${fmtDate(r.date)}${showGroup?` · <span class="chip">${esc(r.grupo)}</span>`:""} · ${r.results.length} alumnes · ${r.total} preguntes</span></div><span class="muted" style="font-size:.8rem">mitjana</span>${gradeAvgHTML(avgOf(r))}</summary>
     <div class="inner"><div class="row" style="margin-bottom:10px"><label class="label" for="rg-${esc(r.id)}">Grup d’aquesta partida</label>
       <select id="rg-${esc(r.id)}" class="inp" style="width:auto" data-recgrupo="${esc(r.id)}">${groupOpts.map(g=>`<option ${g===r.grupo?"selected":""}>${esc(g)}</option>`).join("")}</select></div>
     <div class="tbl"><table><thead><tr><th>Alumne/a</th><th>Jugador</th><th class="num">Encerts</th><th class="num">Punts</th><th>Nota</th></tr></thead><tbody>
     ${[...r.results].sort((a,b)=>a.name.localeCompare(b.name)).map(x=>`<tr><td>${esc(x.name)}</td><td class="muted">${esc(x.nick||"")}</td><td class="num">${x.correct} / ${r.total}</td><td class="num">${x.points}</td><td>${gradeHTML(gradeOf(x.correct,r.total))}</td></tr>`).join("")}
-    </tbody></table></div></div></details>`;
+    </tbody></table></div>
+    ${del ? `<div class="g-del" style="margin-top:12px"><b>Vols eliminar aquesta partida de les notes?</b>
+        <p class="hint">S’esborraran les notes ${r.results.length===1?"de l’alumne/a que hi va jugar":`dels ${r.results.length} alumnes que hi van jugar`}, també de «Les meves notes» de l’alumnat i de Repàs. No es pot desfer. El quiz no s’esborra: el podràs tornar a jugar.</p>
+        <div class="row"><button class="btn danger" data-action="dodelrec" data-v="${esc(r.id)}">Sí, eliminar-la per sempre</button><button class="btn ghost" data-action="canceldelrec">Cancel·la</button></div></div>`
+      : `<div class="row" style="margin-top:12px"><span class="spacer"></span><button class="btn small ghost danger" data-action="delrec" data-v="${esc(r.id)}">🗑️ Eliminar aquesta partida de les notes</button></div>`}
+    </div></details>`;
 }
 function groupStats(list){
   const students = new Set(list.flatMap(r=>r.results.map(x=>x.email)));
@@ -1639,6 +1645,12 @@ document.addEventListener("click", e=>{
       S.draft = {id:genId(), title:q.title||"Quiz importat", materia:q.materia||"Sense matèria", tema:q.tema||"General", curso:q.curso||"1r ESO", custom:packCustom("pizarra"), questions:q.questions.map(x=>fillQ({...x, img:null})), _isNew:true};
       S.view="editor"; S.importText=null; render(); window.scrollTo(0,0); toast("Revisa el quiz i prem Desar"); break; }
     case "ntab": S.notasTab=b.dataset.v; render(); break;
+    case "delrec": S.delRec=b.dataset.v; render(); setTimeout(()=>$(".match[open] .g-del")?.scrollIntoView({block:"center", behavior:"smooth"}),30); break;
+    case "canceldelrec": S.delRec=null; render(); break;
+    case "dodelrec": { const r=records.find(x=>x.id===b.dataset.v); if(!r){ S.delRec=null; render(); break; }
+      b.disabled = true;
+      run(FB.batch(r.ids.map(id=>({type:"delete", path:"results/"+id}))).then(()=>{
+        records = records.filter(x=>x!==r); S.delRec=null; render(); }).catch(e=>{ b.disabled=false; throw e; }), "Partida eliminada de les notes"); break; }
     case "addgroup": { const n=($("#newgroup").value||"").trim().replace(/\s+/g," "); if(!n) break; if(settings.groups.some(g=>g.toLowerCase()===n.toLowerCase())){ toast("Aquest grup ja existeix"); break; } settings.groups.push(n); save(); render(); toast("Grup afegit"); break; }
     case "delgroup": S.delG=b.dataset.v; S.renaming=null; render(); setTimeout(()=>$(".g-del")?.scrollIntoView({block:"center", behavior:"smooth"}),30); break;
     case "canceldelgroup": S.delG=null; render(); break;
