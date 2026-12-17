@@ -1063,19 +1063,27 @@ function openStage(custom){
    (braços, cames, cabell…) i els emojis que pugen. La pinya continua movent-se sencera, que no costa gens. */
 const Perf = {
   raf:0,
+  on(){ document.documentElement.classList.add("lite"); },
   watch(){
     if(this.raf || document.documentElement.classList.contains("lite")) return;
-    let last = performance.now(), n = 0, slow = 0; const t0 = last;
+    // Als ordinadors dels alumnes es mira amb més cura: SY va veure com se'ls congelava la pantalla
+    const pl = !!(G && G.mode==="player"), lim = pl ? 40 : 45, ratio = pl ? .15 : .3;
+    let last = performance.now(), n = 0, slow = 0, frozen = 0; const t0 = last;
     const f = now => {
       const dt = now - last; last = now;
-      if(now - t0 > 1500 && !document.hidden && dt < 1000){ n++; if(dt > 45) slow++; } // el primer segon i mig no compta (s'està carregant)
-      if(n >= 60){ if(slow / n > .3){ this.raf = 0; document.documentElement.classList.add("lite"); console.info("Mode lleuger activat"); return; } n = 0; slow = 0; }
+      if(now - t0 > 1500 && !document.hidden && dt < 1000){ n++; if(dt > lim) slow++; if(pl && dt > 250) frozen++; } // el primer segon i mig no compta (s'està carregant)
+      if(frozen >= 2 || (n >= 60 && slow / n > ratio)){
+        this.raf = 0; this.on(); console.info("Mode lleuger activat");
+        if(pl) LS.set("sq-lite", Date.now()); // aquest dispositiu començarà lleuger les properes partides (durant 30 dies)
+        return; }
+      if(n >= 60){ n = 0; slow = 0; frozen = 0; }
       this.raf = requestAnimationFrame(f);
     };
     this.raf = requestAnimationFrame(f);
   },
   stop(){ cancelAnimationFrame(this.raf); this.raf = 0; }
 };
+if(Date.now() - (LS.get("sq-lite", 0)||0) < 30*864e5) Perf.on();
 /* Música de cada moment (entrada, cada pregunta, podi). «A l'atzar» tria una música del moment, diferent de l'anterior. */
 function playMoment(mo){
   if(!G || G.mode==="player") return; G.moment = mo; if(Music.muted) return;
