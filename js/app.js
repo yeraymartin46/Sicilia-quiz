@@ -1055,9 +1055,27 @@ function openStage(custom){
   const st = $("#stage");
   st.className = "t-" + (custom.palette||"pizarra"); st.hidden = false; document.body.style.overflow = "hidden";
   st.innerHTML = `<div id="sbg">${sceneHTML(custom)}<div class="veil" id="veil" style="opacity:.2"></div>${particlesHTML(custom,16)}</div><div id="sct"></div>`;
-  if(G && G.mode!=="player"){ G.track = {}; Music.preload(Object.keys(MOMENTS).map(mo=>{ const v = musicChoice(custom, mo); return v==="auto" ? (G.track["next_"+mo] = pickTrack(mo)) : v; })); }
+  Perf.watch();
+  if(G && G.mode!=="player"){ Music.loud(); G.track = {}; Music.preload(Object.keys(MOMENTS).map(mo=>{ const v = musicChoice(custom, mo); return v==="auto" ? (G.track["next_"+mo] = pickTrack(mo)) : v; })); }
   if(G && G.mode==="host") playMoment("lobby");
 }
+/* Dispositius lents (Chromebooks antics, iPads): si l'escenari va a batzegades, es paren les animacions de dins la pinya
+   (braços, cames, cabell…) i els emojis que pugen. La pinya continua movent-se sencera, que no costa gens. */
+const Perf = {
+  raf:0,
+  watch(){
+    if(this.raf || document.documentElement.classList.contains("lite")) return;
+    let last = performance.now(), n = 0, slow = 0; const t0 = last;
+    const f = now => {
+      const dt = now - last; last = now;
+      if(now - t0 > 1500 && !document.hidden && dt < 1000){ n++; if(dt > 45) slow++; } // el primer segon i mig no compta (s'està carregant)
+      if(n >= 60){ if(slow / n > .3){ this.raf = 0; document.documentElement.classList.add("lite"); console.info("Mode lleuger activat"); return; } n = 0; slow = 0; }
+      this.raf = requestAnimationFrame(f);
+    };
+    this.raf = requestAnimationFrame(f);
+  },
+  stop(){ cancelAnimationFrame(this.raf); this.raf = 0; }
+};
 /* Música de cada moment (entrada, cada pregunta, podi). «A l'atzar» tria una música del moment, diferent de l'anterior. */
 function playMoment(mo){
   if(!G || G.mode==="player") return; G.moment = mo; if(Music.muted) return;
@@ -1074,7 +1092,7 @@ function veil(o){ const v=$("#veil"); if(v) v.style.opacity=o; }
 function stopGame(){ if(!G) return; clearInterval(G.timer); (G.podT||[]).forEach(clearTimeout); (G.unsubs||[]).forEach(f=>{ try{ f(); }catch(e){} }); }
 function closeStage(){
   if(G && G.mode==="host" && G.phase!=="end") FB.update("games/"+G.code, {phase:"closed"}).catch(()=>{});
-  stopGame(); G=null; Music.stop(); $("#stage").hidden = true; $("#stage").innerHTML=""; document.body.style.overflow = ""; fsExit();
+  stopGame(); G=null; Music.stop(); Perf.stop(); $("#stage").hidden = true; $("#stage").innerHTML=""; document.body.style.overflow = ""; fsExit();
   if(location.hash.startsWith("#partida-")) history.replaceState(null, "", location.pathname);
   render();
 }
@@ -1155,8 +1173,10 @@ function updateLobby(){
 async function hostNext(){
   G.qi++; if(G.qi >= G.total) return hostEnd();
   const q = G.quiz.questions[G.qi];
-  G.phase = "question"; G.answers = {}; G.qStart = null; G.t0 = Date.now();
+  G.phase = "question"; G.answers = {}; G.qStart = null;
   await FB.update("games/"+G.code, {phase:"question", qi:G.qi, qStart:FB.now(), reveal:null});
+  // El compte enrere de la pantalla de classe comença quan la pregunta ja ha sortit (com als dispositius dels alumnes), no abans d'enviar-la
+  G.t0 = Date.now();
   veil(.82); paintHostQuestion(); playMoment("game");
   if(G.ansUnsub) G.ansUnsub();
   G.ansUnsub = FB.watchColl(`games/${G.code}/answers`, ["qi","==",G.qi], docs=>{ docs.forEach(d=>{ G.answers[d.uid] = d; }); const na=$("#na"); if(na) na.textContent = Object.keys(G.answers).length; });
@@ -1616,7 +1636,7 @@ document.addEventListener("click", e=>{
       c.emojis=l.join(""); if(S.view==="entrada") save(); render(); break; }
     case "emojiclr": ambTarget().emojis=""; S.diyOpen=true; if(S.view==="entrada") save(); render(); break;
     case "pack": applyPack(ambTarget(), b.dataset.v); if(S.view==="entrada") save(); render(); break;
-    case "listen": { Music.muted=false; const mo=b.dataset.v||"lobby", c=S.draft.custom; let v=musicChoice(c, mo);
+    case "listen": { Music.muted=false; Music.loud(); const mo=b.dataset.v||"lobby", c=S.draft.custom; let v=musicChoice(c, mo);
       if(v==="none"){ Music.stop(); toast("En aquest moment no sona música"); break; }
       if(v==="auto"){ v = pickTrack(mo, S.lastListen); toast(`A l’atzar: ara sona «${TRACKS[v].name}»`); } S.lastListen = v;
       Music.play(v, null, c.musicStart);

@@ -257,6 +257,9 @@ button.answer:hover{transform:translateY(-2px)}
 .mascot .afro{transform-box:fill-box;transform-origin:50% 90%;animation:afroBoing .8s ease-in-out infinite}
 @keyframes afroBoing{0%,100%{transform:scale(1,1) rotate(0)}25%{transform:scale(1.05,.95) rotate(-2deg)}50%{transform:scale(.97,1.05) rotate(0)}75%{transform:scale(1.05,.95) rotate(2deg)}}
 @media (prefers-reduced-motion:reduce){.mascot,.mascot *,.fx span{animation:none!important}}
+/* Mode lleuger (dispositius lents): sense animacions dins la pinya ni emojis que pugen */
+.lite .mascot *{animation:none!important}
+.lite .fx{display:none}
 .bubble{background:#ffffff;color:#1b1b2b;border-radius:18px;padding:10px 16px;font-family:var(--font-display);font-weight:800;font-size:1.1rem;position:relative;box-shadow:0 6px 18px rgba(0,0,0,.2);max-width:260px;text-align:center;text-wrap:balance}
 .bubble::after{content:"";position:absolute;left:50%;bottom:-9px;margin-left:-9px;border:9px solid transparent;border-bottom:0;border-top-color:#ffffff}
 .lobby{display:grid;grid-template-columns:auto minmax(0,1fr);gap:24px;align-items:center}

@@ -64,6 +64,8 @@ let SONGS = []; // teacher's uploaded songs: {id, name, size, chunks}
 const Music = {
   ctx:null, timer:null, audio:null, muted:false, src:null, token:0, buffers:{}, loader:null,
   ensure(){ if(!this.ctx){ const AC = window.AudioContext||window.webkitAudioContext; if(!AC) return null; this.ctx = new AC(); } this.ctx.resume && this.ctx.resume(); return this.ctx; },
+  /* iPad/iPhone: sense això, la música no se sent si el dispositiu està en silenci. Només a la pantalla del professor/a. */
+  loud(){ try{ if(navigator.audioSession && navigator.audioSession.type !== "playback") navigator.audioSession.type = "playback"; }catch(e){} },
   play(preset, customUrl, offset){
     this.stop(); if(this.muted) return; const tok = ++this.token;
     if(typeof preset==="string" && preset.startsWith("song:")){
