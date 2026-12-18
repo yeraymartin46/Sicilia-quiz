@@ -144,7 +144,7 @@ const COSTUMES = {
   bruja:{name:"Bruixa", hat:"witch", prop:"pumpkin"},
   cienti:{name:"Científica", pattern:"coat", hat:"goggles", prop:"flask"},
   pirata:{name:"Pirata", hat:"pirate", pattern:"stripes", prop:"sword"},
-  pancarta:{name:"Pancarta", banner:"#yotambiénsoyveocuris"},
+  pancarta:{name:"Pancarta", banner:"#YOHAGOLOSCURIS"},
   streamer:{name:"Streamer", hat:"headset", prop:"pc"},
   afro:{name:"Afro Aitorpinya", hair:"afro", pattern:"tee", tee:"Aitorpinya", shades:"star"}
 };
