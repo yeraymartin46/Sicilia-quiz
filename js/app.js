@@ -1185,7 +1185,7 @@ async function hostNext(){
   await FB.update("games/"+G.code, {phase:"question", qi:G.qi, qStart:FB.now(), reveal:null});
   veil(.82); paintHostQuestion(); playMoment("game");
   if(G.ansUnsub) G.ansUnsub();
-  G.ansUnsub = FB.watchColl(`games/${G.code}/answers`, ["qi","==",G.qi], docs=>{ docs.forEach(d=>{ G.answers[d.uid] = d; }); const na=$("#na"); if(na) na.textContent = Object.keys(G.answers).length; });
+  G.ansUnsub = FB.watchColl(`games/${G.code}/answers`, ["qi","==",G.qi], docs=>{ docs.forEach(d=>{ G.answers[d.uid] = d; }); paintAnsCount(); hostCheckAll(); });
   G.unsubs.push(G.ansUnsub);
   clearInterval(G.timer); G.timer = setInterval(hostTick, 200);
 }
@@ -1209,8 +1209,20 @@ function paintHostQuestion(){
 function hostTick(){
   const q = G.pub[G.qi]; const left = Math.max(0, Math.ceil(q.time - (Date.now()-G.t0)/1000));
   const tm=$("#tm"); if(tm) tm.textContent = left;
-  const n = Object.keys(G.players).length;
-  if(left<=0 || (n && Object.keys(G.answers).length>=n)) hostReveal();
+  if(left<=0) hostReveal(); else hostCheckAll();
+}
+// Players still in the game who answered this question, out of how many
+function ansTally(){
+  const ps = Object.keys(G.players), done = ps.filter(u=>G.answers[u]);
+  // Who we wait for: someone who missed the last 2 questions in a row has probably left (closed the tab, device off…)
+  const wait = ps.filter(u=>!G.answers[u] && ((G.miss||{})[u]||0) < 2);
+  return {done:done.length, total:ps.length, wait:wait.length};
+}
+function paintAnsCount(){ const na=$("#na"); if(!na) return; const t = ansTally(); na.textContent = t.total ? `${t.done} / ${t.total}` : "0"; }
+// As soon as everyone has answered, the question ends as if time had run out
+function hostCheckAll(){
+  if(!G || G.mode!=="host" || G.phase!=="question") return;
+  const t = ansTally(); if(t.done && !t.wait) hostReveal();
 }
 // The class screen after a question: right answer, how many got it and the ranking
 function revealHTML(q, r){
@@ -1234,6 +1246,7 @@ async function hostReveal(){
     else if(c>=0 && c<4) counts[c]++;
     if(t==="type"){ const k = normText(a.text); if(k) (typed[k] ||= {t:String(a.text).slice(0,60), n:0, ok:isRight(t,key,a)}).n++; }
     if(isRight(t, key, a)){ const ms = start && a.at && a.at.toMillis ? a.at.toMillis()-start : q.time*500; if(ms <= q.time*1000+2000){ nRight++; p.correct++; p.score += pts(ms, q.time); a._ok = true; } } });
+  G.miss ||= {}; Object.keys(G.players).forEach(u=>{ G.miss[u] = G.answers[u] ? 0 : (G.miss[u]||0)+1; });
   logQuestion(q, uid=>!!(G.answers[uid] && G.answers[uid]._ok)); // repàs: who got this question right or wrong
   const reveal = {qi:G.qi, type:t, ...key, counts, nRight, nAns, top: t==="type" ? Object.values(typed).sort((a,b)=>b.n-a.n).slice(0,5) : null};
   Object.values(G.players).forEach(p=>ops.push({type:"update", path:`games/${G.code}/players/${p.uid}`, data:{score:p.score, correct:p.correct}}));
