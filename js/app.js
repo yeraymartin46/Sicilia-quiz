@@ -63,7 +63,7 @@ function rightHTML(q, key){
   if(t==="poll") return "";
   return esc(q.answers[key.correct]);
 }
-const typePill = q => `<span class="qtype">${QTYPES[qType(q)].icon} ${QTYPES[qType(q)].name}</span>`;
+const typePill = q => { const t=qType(q); return `<span class="qtype qt-${t}"><span class="qi" aria-hidden="true">${QTYPES[t].icon}</span>${QTYPES[t].name}</span>`; };
 const LETTERS = (t,j) => t==="tf" ? ["✔","✖"][j] : "ABCD"[j];
 
 /* ---------- state & data ---------- */
@@ -1394,7 +1394,8 @@ function examNext(){
   const v = examView(G.questions[G.qi], seedOf(G.code+"|"+S.user.uid+"|"+G.qi)); G.exq = v.q; G.exmap = v; G.sending = false;
   if(examNeedsFs()) return paintFsGate();
   const q = G.exq; resetSel(q); veil(.82);
-  paint(QWRAP(`<div class="mid"><span class="pill" style="background:var(--s-panel);border:1px solid var(--s-line);padding:6px 12px;border-radius:999px;font-weight:700">Pregunta ${k+1} de ${G.total}</span>${typePill(q)}</div>
+  paint(QWRAP(`<div class="mid"><span class="pill" style="background:var(--s-panel);border:1px solid var(--s-line);padding:6px 12px;border-radius:999px;font-weight:700">Pregunta ${k+1} de ${G.total}</span></div>
+    <div class="center">${typePill(q)}</div>
     <h1 class="s-title">${esc(q.text)}</h1>
     ${q.img?imgTag(q.img, 'class="qimg" alt=""'):""}
     <div id="ansbox" class="stack" style="gap:12px">${answerUI(q)}</div>
@@ -1518,7 +1519,8 @@ function answerUI(q){
 function paintAnswerUI(){ const box=$("#ansbox"); if(box && G.sel) box.innerHTML = answerUI(curQ()); }
 function questionScreen(q, score){
   resetSel(q);
-  paint(QWRAP(`<div class="mid"><div class="timer" id="tm">${q.time}</div>${typePill(q)}<span class="pill" style="background:var(--s-panel);border:1px solid var(--s-line);padding:6px 12px;border-radius:999px;font-weight:700">${score} pts</span></div>
+  paint(QWRAP(`<div class="mid"><div class="timer" id="tm">${q.time}</div><span class="pill" style="background:var(--s-panel);border:1px solid var(--s-line);padding:6px 12px;border-radius:999px;font-weight:700">${score} pts</span></div>
+    <div class="center">${typePill(q)}</div>
     <h1 class="s-title">${esc(q.text)}</h1>
     ${q.img?imgTag(q.img, 'class="qimg" alt=""'):""}
     <div id="ansbox" class="stack" style="gap:12px">${answerUI(q)}</div>`));
