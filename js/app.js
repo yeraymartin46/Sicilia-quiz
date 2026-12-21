@@ -1449,7 +1449,7 @@ function playerOpen(code, nick){
   G.unsubs.push(FB.watchDoc(`games/${code}/players/${S.user.uid}`, d=>{
     if(!d){ if(G.phase!=="end" && G.phase!=="closed") playerKicked(); return; }
     G.me = d; }));
-  G.unsubs.push(FB.watchColl(`games/${code}/players`, null, docs=>{ G.count = docs.length; G.board = docs; if(G.phase==="lobby") paintPlayerLobby(docs.length); }));
+  G.unsubs.push(FB.watchColl(`games/${code}/players`, null, docs=>{ G.count = docs.length; G.board = docs; if(G.phase==="lobby") paintPlayerLobby(docs.length); else updPos(); }));
   G.unsubs.push(FB.watchDoc("games/"+code, d=>{ if(d) playerState(d); }));
 }
 /* Alumne expulsat: pot demanar tornar a entrar, però només entra si el professor/a hi està d'acord. */
@@ -1555,7 +1555,17 @@ function playerQuestion(){
   questionScreen(q, G.me.score||0);
   G.timer = setInterval(()=>{ const left=Math.max(0,Math.ceil(q.time-(Date.now()-G.qStartLocal)/1000)); const tm=$("#tm"); if(tm) tm.textContent=left; if(left<=0){ clearInterval(G.timer); if(G.my[G.qi]==null){ G.my[G.qi]={timeout:true}; paintWaiting("S’ha acabat el temps!"); } } }, 200);
 }
-function paintWaiting(msg){ paint(`<div class="joinbox">${M({size:"220px", anim:"float"})}<h2 class="s-title" style="font-size:1.6rem">${msg||"Resposta enviada!"}</h2><p class="s-sub">Mira la pantalla de classe…</p></div>`); }
+function paintWaiting(msg){ paint(`<div class="joinbox">${M({size:"220px", anim:"float"})}<h2 class="s-title" style="font-size:1.6rem">${msg||"Resposta enviada!"}</h2>${posHTML()}<p class="s-sub">Mira la pantalla de classe…</p></div>`); }
+/* Posició a la classificació general: es veu després de contestar i s'actualitza sola quan canvien els punts */
+function myPos(){
+  const b = G && G.board || [], me = b.find(p=>p.id===S.user.uid), sc = me ? (me.score||0) : (G.me.score||0);
+  if(!b.length || !b.some(p=>(p.score||0)>0)) return null; // encara no ha puntuat ningú
+  return {pos: 1 + b.filter(p=>p.id!==S.user.uid && (p.score||0) > sc).length, n: b.length};
+}
+function posInner(){ const r = myPos(); if(!r) return "";
+  return `${r.pos<=3?["🥇","🥈","🥉"][r.pos-1]:"🏁"} Vas en la posició <b>${r.pos}</b> de ${r.n}`; }
+function posHTML(){ const t = posInner(); return `<div class="mypos" id="mypos"${t?"":" hidden"}>${t}</div>`; }
+function updPos(){ const el = $("#mypos"); if(!el) return; const t = posInner(); el.innerHTML = t; el.hidden = !t; }
 async function playerAnswer(a){
   if(G.phase!=="question" || G.my[G.qi]!=null) return;
   G.my[G.qi] = a; clearInterval(G.timer); paintWaiting();
@@ -1575,7 +1585,7 @@ function playerReveal(r){
   clearInterval(G.timer); if(!r) return; const q = G.questions[r.qi]; const mine = G.my[r.qi]; const t = qType(q);
   const ok = isRight(t, r, mine);
   Music.sfx(t==="poll"||ok?"ok":"bad"); veil(.45);
-  setTimeout(()=>{ if(G && G.phase==="reveal") paint(feedbackHTML(q, r, mine, `<div>${ok?"Continua així! ":""}Portes <b>${G.me.score||0}</b> punts</div>`)); }, 400);
+  setTimeout(()=>{ if(G && G.phase==="reveal") paint(feedbackHTML(q, r, mine, `<div>${ok?"Continua així! ":""}Portes <b>${G.me.score||0}</b> punts</div>${posHTML()}`)); }, 400);
 }
 function playerEnd(){
   stopGame(); Music.sfx("end"); veil(.35);
