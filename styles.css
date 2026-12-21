@@ -314,7 +314,10 @@ select[data-emoji-add]{font-size:1.1rem}
 .emo-pick[aria-pressed=true]{border-color:#2563eb;background:rgba(37,99,235,.12)}
 
 /* ===== Question types ===== */
-.qtype{display:inline-block;background:var(--s-panel);border:1px solid var(--s-line);padding:5px 12px;border-radius:999px;font-weight:700;font-size:.9rem}
+/* Big, coloured label so students see at a glance what kind of question it is */
+.qtype{--qt:#2563eb;display:inline-flex;align-items:center;gap:.45em;background:var(--qt);color:#fff;border:3px solid rgba(255,255,255,.85);padding:.35em 1.1em;border-radius:999px;font-family:var(--font-display);font-weight:800;font-size:clamp(1.25rem,2.8vw,1.9rem);line-height:1.1;box-shadow:0 4px 14px rgba(0,0,0,.25);text-shadow:0 1px 2px rgba(0,0,0,.3);letter-spacing:.01em}
+.qtype .qi{font-size:1.2em;line-height:1}
+.qt-tf{--qt:#16a34a}.qt-multi{--qt:#7c3aed}.qt-match{--qt:#ea580c}.qt-order{--qt:#0891b2}.qt-type{--qt:#db2777}.qt-poll{--qt:#64748b}
 .s-btn:disabled{opacity:.4}
 .s-btn.ghost{background:var(--s-panel);color:var(--s-fg);border:1px solid var(--s-line)}
 .answer{touch-action:manipulation;-webkit-tap-highlight-color:transparent}
@@ -385,6 +388,7 @@ ul.fmt{margin:0;padding-left:18px;display:flex;flex-direction:column;gap:5px;fon
   .qbody{gap:10px}
   .qpina .mascot{--ms:clamp(170px,21vw,280px)!important}
   .s-title{font-size:clamp(1.3rem,2.9vw,2.1rem)}
+  .qtype{font-size:clamp(1.1rem,2.2vw,1.5rem);padding:.25em .9em}
   .qimg{max-height:26vh}
   .answer{min-height:64px;padding:12px 16px}
   .s-btn{padding:11px 26px}
@@ -406,7 +410,7 @@ ul.fmt{margin:0;padding-left:18px;display:flex;flex-direction:column;gap:5px;fon
 .g-peek i{font-style:normal;color:var(--muted)}
 
 /* Fuente «Periódico»: Alfa Slab One solo tiene un grosor; no inventar negritas en títulos */
-h1,h2,h3,.brand,.qnum,.ans-in .let,.grade,.codein,.summary .v,.s-title,.bigcode,.s-btn,.timer,.answer .lt,.answer .cnt,.podium .blk,.fb .big,.bubble,.mn,.g-name,.code{font-synthesis:none}
+h1,h2,h3,.brand,.qnum,.ans-in .let,.grade,.codein,.summary .v,.s-title,.bigcode,.s-btn,.timer,.answer .lt,.answer .cnt,.podium .blk,.fb .big,.bubble,.mn,.g-name,.code,.qtype{font-synthesis:none}
 
 /* ===== Podi final animat: 3r, 2n, redoble, 1r amb confeti ===== */
 .pod-show{display:flex;flex-direction:column;gap:14px}
